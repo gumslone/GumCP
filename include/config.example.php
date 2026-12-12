@@ -55,7 +55,8 @@ define('LOGIN_CHECK_SYSTEM_USER', false);
 // app. Leave empty to disable. The easy way to turn it on is System Check →
 // Two-factor authentication, which generates the secret and verifies a code
 // before saving it here. Applies to the login page only — HTTP Basic Auth and
-// the update.php emergency key cannot carry a second factor.
+// the update.php emergency key cannot carry a second factor, so with 2FA on,
+// keep BASIC_AUTH false (System Check warns if both are on).
 define('LOGIN_TOTP_SECRET', '');
 
 // ── Alerts ────────────────────────────────────────────────────────────────────

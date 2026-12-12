@@ -6,6 +6,11 @@ require_once('./include/init.php');
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+function gumcp_check_totp_on(): bool {
+    require_once(__DIR__ . '/include/totp.php');
+    return gumcp_totp_enabled();
+}
+
 function chk(bool $ok, string $label, string $detail = '', string $fix_key = ''): array {
     return compact('ok', 'label', 'detail', 'fix_key');
 }
@@ -169,6 +174,14 @@ $sections['Security'] = [
         gumcp_default_credentials()
             ? 'still using a shipped default password — change it in include/config.php'
             : 'not using the shipped defaults'
+    ),
+    chk(
+        !(defined('BASIC_AUTH') && BASIC_AUTH === true && gumcp_check_totp_on()),
+        'Two-factor login covers every way in',
+        (defined('BASIC_AUTH') && BASIC_AUTH === true && gumcp_check_totp_on())
+            ? 'HTTP Basic Auth is on — it signs in with username and password only, so it bypasses '
+              . 'the two-factor code. Set BASIC_AUTH to false unless a script needs it.'
+            : 'no login path skips the second factor'
     ),
     chk(
         empty($gumcp_modules['button_api']['module_active'])
@@ -413,6 +426,7 @@ require_once('./include/header.php');
                     <?php echo htmlspecialchars($title, ENT_QUOTES, 'UTF-8'); ?>
                 </h3>
             </div>
+            <div class="table-responsive">
             <table class="table table-condensed" style="margin-bottom:0">
                 <tbody>
                     <?php foreach ($checks as $c): ?>
@@ -439,6 +453,7 @@ require_once('./include/header.php');
                     <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         </div>
     <?php endforeach; ?>
 
@@ -539,6 +554,7 @@ require_once('./include/header.php');
                 lockouts are written to <code>command_logs/auth.log</code>.
             </div>
         <?php else: ?>
+            <div class="table-responsive">
             <table class="table table-condensed" style="margin-bottom:0">
                 <tbody>
                 <?php foreach ($auth_events as $e):
@@ -568,6 +584,7 @@ require_once('./include/header.php');
                 <?php endforeach; ?>
                 </tbody>
             </table>
+            </div>
         <?php endif; ?>
     </div>
 

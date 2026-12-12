@@ -4,7 +4,22 @@ declare(strict_types=1);
 header('Cache-Control: no-cache, must-revalidate');
 header('Content-Type: text/plain; charset=UTF-8');
 
-$db = new SQLite3(__DIR__ . '/tehybug.sqlite');
+// Sensors post here without a login — the bug_key is the credential — so this
+// page skips the access gate, but it must still honour the module switch.
+if (!defined('GUMCP_API_REQUEST')) define('GUMCP_API_REQUEST', true);
+$gumcp_modules = [];
+if (is_readable(dirname(__DIR__, 2) . '/include/config.php')) {
+    @include(dirname(__DIR__, 2) . '/include/config.php');
+}
+require_once(dirname(__DIR__, 2) . '/include/config.defaults.php');
+if (empty($gumcp_modules['tehybug']['module_active'])) {
+    http_response_code(404);
+    echo 'ERR: module disabled';
+    exit();
+}
+
+require_once(__DIR__ . '/db.php');
+$db = new SQLite3(tehybug_db_path());
 $db->busyTimeout(3000);
 
 // Sensor posts either bug_key or chipid/sensor as the device identifier.

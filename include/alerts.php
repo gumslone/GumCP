@@ -88,6 +88,10 @@ function gumcp_alert_state_file(): string {
 /**
  * Send an alert at most once per $cooldown seconds for the same $key, so a Pi
  * that stays hot for an hour sends one message rather than twelve.
+ *
+ * The cooldown starts only when at least one channel accepted the message: if
+ * the network or the token is broken, the next check retries instead of the
+ * alert being silenced for an hour. Returns true when it was delivered.
  */
 function gumcp_alert_once(string $key, string $title, string $message, int $cooldown = 3600): bool {
     if (!gumcp_alert_configured()) return false;
@@ -98,12 +102,13 @@ function gumcp_alert_once(string $key, string $title, string $message, int $cool
 
     if (isset($state[$key]) && time() - (int)$state[$key] < $cooldown) return false;
 
+    $results = gumcp_alert_send($title, $message);
+    if (!in_array(true, $results, true)) return false;
+
     $state[$key] = time();
     foreach ($state as $k => $t) {                       // forget stale entries
         if (time() - (int)$t > 7 * 86400) unset($state[$k]);
     }
     @file_put_contents($file, json_encode($state), LOCK_EX);
-
-    gumcp_alert_send($title, $message);
     return true;
 }

@@ -283,6 +283,30 @@ function gumcp_throttle_save(array $data) {
 }
 
 /**
+ * Read, change and write the throttle file under one exclusive lock.
+ *
+ * Without it, parallel failed logins each read the same count and overwrite
+ * one another, so N simultaneous guesses were counted as about one — the
+ * lockout was only as strict as an attacker's patience for sequential requests.
+ */
+function gumcp_throttle_update(callable $change) {
+    $file = gumcp_throttle_file();
+    if (!is_dir(dirname($file))) return;
+    $fh = @fopen($file, 'c+');
+    if ($fh === false) return;
+    if (flock($fh, LOCK_EX)) {
+        $data = json_decode((string)stream_get_contents($fh), true);
+        $data = $change(is_array($data) ? $data : []);
+        ftruncate($fh, 0);
+        rewind($fh);
+        fwrite($fh, (string)json_encode($data));
+        fflush($fh);
+        flock($fh, LOCK_UN);
+    }
+    fclose($fh);
+}
+
+/**
  * Seconds the caller must wait before another attempt, or 0 when allowed.
  */
 function gumcp_login_locked_for(string $ip): int {
@@ -302,34 +326,32 @@ function gumcp_login_locked_for(string $ip): int {
 
 function gumcp_login_record_failure(string $ip) {
     if ($ip === '') return;
-    $cfg  = gumcp_throttle_settings();
-    $now  = time();
-    $data = gumcp_throttle_load();
-
-    // Drop entries that are no longer relevant, so the file cannot grow forever.
-    foreach ($data as $key => $entry) {
-        $last = (int)($entry['last'] ?? 0);
-        if ($now - $last > max($cfg['window'], $cfg['lockout']) * 2) {
-            unset($data[$key]);
+    $cfg = gumcp_throttle_settings();
+    gumcp_throttle_update(function (array $data) use ($ip, $cfg) {
+        $now = time();
+        // Drop entries that are no longer relevant, so the file cannot grow forever.
+        foreach ($data as $key => $entry) {
+            $last = (int)($entry['last'] ?? 0);
+            if ($now - $last > max($cfg['window'], $cfg['lockout']) * 2) {
+                unset($data[$key]);
+            }
         }
-    }
-
-    $count = (int)($data[$ip]['count'] ?? 0);
-    $last  = (int)($data[$ip]['last'] ?? 0);
-    // Outside the window the streak has expired: start counting again.
-    if ($now - $last > $cfg['window']) $count = 0;
-
-    $data[$ip] = ['count' => $count + 1, 'last' => $now];
-    gumcp_throttle_save($data);
+        $count = (int)($data[$ip]['count'] ?? 0);
+        $last  = (int)($data[$ip]['last'] ?? 0);
+        // Outside the window the streak has expired: start counting again.
+        if ($now - $last > $cfg['window']) $count = 0;
+        $data[$ip] = ['count' => $count + 1, 'last' => $now];
+        return $data;
+    });
 }
 
 function gumcp_login_clear(string $ip) {
     if ($ip === '') return;
-    $data = gumcp_throttle_load();
-    if (isset($data[$ip])) {
+    if (!isset(gumcp_throttle_load()[$ip])) return;     // common case: nothing to clear
+    gumcp_throttle_update(function (array $data) use ($ip) {
         unset($data[$ip]);
-        gumcp_throttle_save($data);
-    }
+        return $data;
+    });
 }
 
 /**

@@ -5,6 +5,12 @@ require_once('../../include/init.php');
 
 header('Content-Type: application/json; charset=UTF-8');
 
+if (empty($gumcp_modules['tehybug']['module_active'])) {
+    http_response_code(404);
+    echo json_encode([[], [], [], []]);
+    exit();
+}
+
 $act        = (string)($_GET['act']         ?? '');
 $bug_id     = (int)   ($_GET['tehy_bug_id'] ?? 0);
 $date_param = (string)($_GET['date']        ?? date('Y-m-d'));
@@ -23,7 +29,8 @@ if (count($parts) !== 3) {
 $start = mktime(0, 0, 0, (int)$month, (int)$day, (int)$year);
 $end   = $start + 86400;
 
-$db = new SQLite3(__DIR__ . '/tehybug.sqlite');
+require_once(__DIR__ . '/db.php');
+$db = new SQLite3(tehybug_db_path());
 $db->busyTimeout(3000);
 
 $stmt = $db->prepare(

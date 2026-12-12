@@ -14,7 +14,8 @@ if (!isset($_SESSION['csrf_token'])) {
 
 // ── Database ──────────────────────────────────────────────────────────────────
 
-$db = new SQLite3(__DIR__ . '/tehybug.sqlite');
+require_once(__DIR__ . '/db.php');
+$db = new SQLite3(tehybug_db_path());
 $db->busyTimeout(3000);
 
 $db->exec('CREATE TABLE IF NOT EXISTS tehybugs (

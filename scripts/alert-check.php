@@ -68,4 +68,6 @@ if ($total && $free !== false) {
     }
 }
 
-echo $sent ? 'Alerts sent: ' . implode(', ', $sent) . "\n" : "All clear.\n";
+// gumcp_alert_once() returns true only for alerts a channel accepted, so this
+// line never claims a delivery that failed.
+echo $sent ? 'Alerts delivered: ' . implode(', ', $sent) . "\n" : "Nothing delivered (all clear, in cooldown, or the channel is unreachable).\n";

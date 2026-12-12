@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased
+
+Fixes from a full-project review (backend security, backend correctness, UI).
+
+### Fixed — security
+- **The updater was open on an unconfigured install.** With no login and no
+  Basic Auth configured, every other page refuses to serve, but `update.php`
+  let anyone in — including rolling GumCP back to a release with a known
+  unauthenticated RCE. It now opens without credentials only when the admin
+  explicitly set `GUMCP_ALLOW_UNAUTHENTICATED`.
+- **`update.php` Basic Auth compared the password as plain text**, so a
+  hashed `BASIC_AUTH_PASS` rejected the real password and accepted the hash
+  itself. It now uses the same check as the rest of the panel.
+- **TeHyBug sensor database was downloadable.** It lived in the web root,
+  protected only by an `.htaccess` that default Raspberry Pi OS ignores — sensor
+  keys included. It now lives in `command_logs/` (migrated automatically on
+  first use), and `deploy/gumcp-apache.conf` denies `*.sqlite`/`*.db` anywhere
+  in the install. Re-install the Apache conf with the System Check *Fix* button
+  or `sudo bash check.sh --fix`. Moving it also stops a tag update from wiping
+  the sensor history: the old location is a file tracked in git.
+- **TeHyBug ignored its on/off switch** for sensor posts and charts; a disabled
+  module now refuses both.
+- **Logout could be triggered by any web page** (an `<img>` pointing at it);
+  the logout link now carries the session token.
+- **Two-factor login and HTTP Basic Auth:** Basic Auth cannot ask for a code,
+  so it bypasses 2FA. This is now documented, and System Check warns when both
+  are on.
+
+### Fixed — correctness
+- **Adding a cron job failed on a real Pi.** The new crontab line had no
+  trailing newline, which Debian's cron refuses ("missing newline before EOF").
+  This broke the Cron page, the Script Editor's *Schedule* button and the
+  alerts setup. Multi-line commands are now rejected too.
+- **An alert that failed to send was silenced for an hour** (six for disk):
+  the cooldown started before delivery. It now starts only once a channel
+  accepted the message, and `alert-check.php` no longer reports undelivered
+  alerts as sent.
+- **Parallel failed logins could be undercounted**: the throttle file was read
+  and written without a lock around the whole update. It is now updated under
+  one exclusive lock.
+
+### Fixed — UI
+- Dialog buttons, confirmations and error messages in the JavaScript were
+  English-only; they are now translated (de, uk, es, fr).
+- `Cancel` in the schedule dialog had no translation in any language, and
+  `en.php` lacked 22 keys the other languages had — it is now the complete list.
+- A failed button save turned *Save* into plain text, dropping its icon.
+- Wide tables on System Check and Actions scroll horizontally on phones instead
+  of overflowing the page.
 ## [2.10.0] — 2026-12-12
 
 ### Added — dashboard widgets

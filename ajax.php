@@ -1071,7 +1071,14 @@ switch ($action) {
             $out = err('Command cannot be empty');
             break;
         }
-        $line = $schedule . ' ' . $command;
+        // One crontab line only: a newline in the command would add more jobs.
+        if (strpbrk($command, "\r\n") !== false || strpbrk($schedule, "\r\n") !== false) {
+            $out = err('The command must be a single line');
+            break;
+        }
+        // The trailing newline is required: Debian's cron refuses a crontab whose
+        // last line has none ("missing newline before EOF, can't install").
+        $line = $schedule . ' ' . $command . "\n";
         // Append safely: keep existing crontab, add the new line.
         $b64 = base64_encode($line);
         $cmd = '( crontab -l 2>/dev/null; echo ' . escapeshellarg($b64) . ' | base64 -d ) | crontab -';

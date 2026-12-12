@@ -650,6 +650,7 @@ require_once('./include/header.php');
 
             <div class="alert alert-danger" id="mod-error" style="display:none"></div>
 
+            <div class="table-responsive">
             <table class="table table-condensed" style="margin-bottom:8px">
                 <thead>
                     <tr><th>Module</th><th style="width:120px">Installed</th>
@@ -660,6 +661,7 @@ require_once('./include/header.php');
                     <tr><td colspan="4" class="text-muted">Loading…</td></tr>
                 </tbody>
             </table>
+            </div>
 
             <pre id="mod-output" style="display:none; max-height:260px; overflow:auto; font-size:12px"></pre>
         </div>
@@ -725,6 +727,7 @@ require_once('./include/header.php');
                 <h3 class="panel-title"><i class="fa fa-file-text-o"></i> <?php echo htmlspecialchars(t('act.bg_logs', 'Background command logs'), ENT_QUOTES, 'UTF-8'); ?></h3>
             </div>
             <div class="panel-body">
+                <div class="table-responsive">
                 <table class="table table-condensed table-hover">
                     <thead>
                         <tr>
@@ -753,6 +756,7 @@ require_once('./include/header.php');
                         <?php endforeach; ?>
                     </tbody>
                 </table>
+                </div>
                 <pre id="action-log-viewer" style="display:none; max-height:360px; overflow:auto; background:#1e1e1e; color:#e0e0e0; white-space:pre-wrap; word-break:break-word"></pre>
             </div>
         </div>

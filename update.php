@@ -58,7 +58,11 @@ if ($req_key !== '') {
 $login_on = defined('LOGIN_REQUIRED') && LOGIN_REQUIRED === true;
 $basic_on = defined('BASIC_AUTH') && BASIC_AUTH === true;
 
-$allowed = $has_key || (!$login_on && !$basic_on);
+// No login configured is NOT an open door: like every other page, the
+// updater only runs unauthenticated when the admin explicitly opted into an
+// open panel. Otherwise an unconfigured install would let anyone on the
+// network roll GumCP back to an old, vulnerable release.
+$allowed = $has_key || (!$login_on && !$basic_on && gumcp_open_mode());
 
 // Reuse the shared session check rather than comparing the stamps by hand:
 // it also enforces the idle/absolute timeouts, which a raw comparison would
@@ -83,7 +87,7 @@ if (!$allowed && $basic_on) {
             echo 'Too many failed attempts.';
             exit();
         }
-        if (hash_equals(BASIC_AUTH_USER, $bu) && hash_equals(BASIC_AUTH_PASS, $bp)) {
+        if (hash_equals(BASIC_AUTH_USER, $bu) && gumcp_password_matches(BASIC_AUTH_PASS, $bp)) {
             gumcp_login_clear($throttle_key);
             $allowed = true;
         } else {

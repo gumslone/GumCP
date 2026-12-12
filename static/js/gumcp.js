@@ -5,6 +5,14 @@
  *   var BUTTON_API_ENABLED — true/false (buttons.php only)
  */
 
+/* ── UI strings ─────────────────────────────────────────────────────────────
+ * Translated in include/header.php (window.GUMCP_JS_T); the English fallback
+ * keeps every string working if a key is missing. */
+function gt(key, fallback) {
+    var t = window.GUMCP_JS_T || {};
+    return Object.prototype.hasOwnProperty.call(t, key) ? t[key] : fallback;
+}
+
 /* ── Dashboard stats (index.php) ─────────────────────────────────────────── */
 
 function barColor(pct) {
@@ -270,7 +278,7 @@ function saveMenuOrder() {
         data: { order: order, csrf_token: CSRF_TOKEN },
         success: function() { location.reload(); },
         error: function() {
-            alert('Failed to save menu order');
+            alert(gt('menu_save_failed', 'Failed to save menu order'));
             btn.disabled = false;
         }
     });
@@ -357,7 +365,7 @@ function editButton(buttonId) {
             }
         },
         error: function() {
-            alert('Error loading button data');
+            alert(gt('button_load_failed', 'Error loading button data'));
             $('#button-modal').modal('hide');
         }
     });
@@ -365,7 +373,8 @@ function editButton(buttonId) {
 
 function saveButton() {
     var $btn = $('#modal-save-btn');
-    $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Saving...');
+    var origHtml = $btn.html();       // restored as-is on failure, icon included
+    $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> ' + gt('saving', 'Saving…'));
 
     var formData = $('#button-modal-form').serializeArray();
     formData.push({ name: 'csrf_token', value: CSRF_TOKEN });
@@ -380,13 +389,13 @@ function saveButton() {
                 $('#button-modal').modal('hide');
                 location.reload();
             } else {
-                alert(data.message || 'An error occurred');
-                $btn.prop('disabled', false).text('Save');
+                alert(data.message || gt('error', 'An error occurred'));
+                $btn.prop('disabled', false).html(origHtml);
             }
         },
         error: function() {
-            alert('Error saving button');
-            $btn.prop('disabled', false).text('Save');
+            alert(gt('button_save_failed', 'Error saving button'));
+            $btn.prop('disabled', false).html(origHtml);
         }
     });
 }
@@ -402,15 +411,15 @@ function executeButton(buttonId, title, command) {
     $('#exec-modal-output-wrap').hide();
     $('#exec-modal-output').text('');
     $('#exec-modal-footer-run').show();
-    $('#exec-modal-footer-close').hide().text('Close');
-    $('#exec-run-btn').prop('disabled', false).html('<i class="fa fa-play"></i> Execute');
+    $('#exec-modal-footer-close').hide().text(gt('close', 'Close'));
+    $('#exec-run-btn').prop('disabled', false).html('<i class="fa fa-play"></i> ' + gt('execute', 'Execute'));
     $('#exec-modal').modal('show');
 }
 
 function runExecCommand() {
     var buttonId = _execButtonId;
     var $runBtn  = $('#exec-run-btn');
-    $runBtn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Running…');
+    $runBtn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> ' + gt('running', 'Running…'));
     $('#exec-modal-output-wrap').hide();
 
     $.ajax({
@@ -433,7 +442,7 @@ function runExecCommand() {
             $('#exec-modal-output')
                 .removeClass('text-success text-danger')
                 .addClass('text-danger')
-                .text('Request failed — could not reach the server.');
+                .text(gt('request_failed_server', 'Request failed — could not reach the server.'));
             $('#exec-modal-output-wrap').show();
             $('#exec-modal-footer-run').hide();
             $('#exec-modal-footer-close').show();
@@ -464,7 +473,7 @@ function executeDirectButton(buttonId, triggerEl) {
             $btn.prop('disabled', false).html(origHtml);
         },
         error: function() {
-            $pre.addClass('text-danger').text('Request failed — could not reach the server.');
+            $pre.addClass('text-danger').text(gt('request_failed_server', 'Request failed — could not reach the server.'));
             $wrap.show();
             $btn.prop('disabled', false).html(origHtml);
         }
@@ -487,7 +496,7 @@ function copyApiUrl() {
 function regenerateHash() {
     var btnId = $('#modal-button-id').val();
     if (!btnId) return;
-    if (!confirm('Regenerate the API hash? The old URL will stop working immediately.')) return;
+    if (!confirm(gt('confirm_regen_hash', 'Regenerate the API hash? The old URL will stop working immediately.'))) return;
     $.ajax({
         type: 'POST',
         url: 'ajax.php',
@@ -499,14 +508,14 @@ function regenerateHash() {
             $('#modal-api-hash').val(data.button_hash);
             $('#modal-api-url').val(newUrl);
         },
-        error: function() { alert('Error regenerating hash'); }
+        error: function() { alert(gt('hash_failed', 'Error regenerating hash')); }
     });
 }
 
 /* ── Button delete (buttons.php) ─────────────────────────────────────────── */
 
 function deleteButton(buttonId) {
-    if (!confirm('Delete this button?')) return;
+    if (!confirm(gt('confirm_delete_button', 'Delete this button?'))) return;
     $.ajax({
         type: 'POST',
         url: 'ajax.php',
@@ -519,7 +528,7 @@ function deleteButton(buttonId) {
                 alert(data.message || 'Delete failed');
             }
         },
-        error: function() { alert('Error deleting button'); }
+        error: function() { alert(gt('button_delete_failed', 'Error deleting button')); }
     });
 }
 
@@ -641,7 +650,7 @@ function scriptAjax(data, done, btn, busyHtml) {
     data.csrf_token = CSRF_TOKEN;
     $.ajax({ type: 'POST', url: 'ajax.php', dataType: 'json', data: data })
         .done(function (d) { done(d || {}); })
-        .fail(function () { done({ type: 'error', message: 'Request failed — could not reach the server.' }); })
+        .fail(function () { done({ type: 'error', message: gt('request_failed_server', 'Request failed — could not reach the server.') }); })
         .always(function () { if ($b) $b.prop('disabled', false).html(orig); });
 }
 
@@ -760,7 +769,7 @@ function scriptRun() {
                 .text(ok ? ((d.output || '').trim() || '(no output)') : (d.message || 'Run failed'));
             $('#script-output-wrap').show();
         }, document.getElementById('script-run-btn'),
-           '<i class="fa fa-spinner fa-spin"></i> Running…');
+           '<i class="fa fa-spinner fa-spin"></i> ' + gt('running', 'Running…'));
     });
 }
 
@@ -809,7 +818,7 @@ function scriptRunBackground() {
                 $('#script-output-wrap').show();
                 return;
             }
-            scriptStatus('Running in background — log: ' + d.log + ' (also listed on the Actions page)');
+            scriptStatus(gt('bg_running', 'Running in background — log:') + ' ' + d.log);
             $('#script-output').css('color', '#e0e0e0').text('');
             $('#script-output-wrap').show();
             var polls = 0;
@@ -837,7 +846,7 @@ function gumcpViewLog(name, targetId, quiet) {
         var atBottom = $t[0].scrollTop + $t[0].clientHeight >= $t[0].scrollHeight - 20;
         $t.show().text((d.truncated ? '[… showing the last part of a ' + d.size + '-byte log …]\n' : '') + d.content);
         if (atBottom) $t[0].scrollTop = $t[0].scrollHeight;
-    }).fail(function () { if (!quiet) $t.text('Request failed'); });
+    }).fail(function () { if (!quiet) $t.text(gt('request_failed', 'Request failed')); });
 }
 
 /* ── Dashboard pins ──────────────────────────────────────────────────────── */
@@ -869,7 +878,7 @@ function scriptTogglePin() {
 function scriptDelete() {
     var name = _scriptCurrent || $.trim($('#script-name').val());
     if (!name) return;
-    if (!confirm('Delete ' + name + '?')) return;
+    if (!confirm(gt('confirm_delete_named', 'Delete %s?').replace('%s', name))) return;
     scriptAjax({ action: 'script_delete', name: name }, function (d) {
         if (d.type !== 'success') { scriptStatus(d.message || 'Delete failed', true); return; }
         scriptNew();
@@ -932,7 +941,7 @@ function widgetRenderInto($box, d) {
         });
         html += '</table>';
     }
-    $box.html(html || '<span class="text-muted">(empty)</span>');
+    $box.html(html || '<span class="text-muted">' + esc(gt('empty', '(empty)')) + '</span>');
 }
 
 function widgetLoad(w, force) {
@@ -951,7 +960,7 @@ function widgetLoad(w, force) {
             $tile.find('.widget-time').text(('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2));
         })
         .fail(function () {
-            widgetRenderInto($tile.find('.widget-body'), { kind: 'text', failed: true, text: 'Request failed' });
+            widgetRenderInto($tile.find('.widget-body'), { kind: 'text', failed: true, text: gt('request_failed', 'Request failed') });
         })
         .always(function () { $tile.find('.widget-refresh i').removeClass('fa-spin'); });
 }
@@ -1053,10 +1062,10 @@ function widgetTest() {
     widgetPost(data, document.getElementById('widget-test-btn')).done(function (r) {
         if (!r || r.type !== 'success') { $('#widget-error').text((r && r.message) || 'Failed').show(); return; }
         var $p = $('#widget-preview').show()
-            .html('<div class="panel panel-default" style="margin:0"><div class="panel-heading" style="padding:6px 10px">Preview</div>'
+            .html('<div class="panel panel-default" style="margin:0"><div class="panel-heading" style="padding:6px 10px">' + $('<div>').text(gt('preview', 'Preview')).html() + '</div>'
                 + '<div class="panel-body" style="padding:10px"></div></div>');
         widgetRenderInto($p.find('.panel-body'), r.data);
-    }).fail(function () { $('#widget-error').text('Request failed').show(); });
+    }).fail(function () { $('#widget-error').text(gt('request_failed', 'Request failed')).show(); });
 }
 
 function widgetSave() {
@@ -1066,11 +1075,11 @@ function widgetSave() {
         if (!r || r.type !== 'success') { $('#widget-error').text((r && r.message) || 'Failed').show(); return; }
         $('#widget-modal').modal('hide');
         widgetRefreshList();
-    }).fail(function () { $('#widget-error').text('Request failed').show(); });
+    }).fail(function () { $('#widget-error').text(gt('request_failed', 'Request failed')).show(); });
 }
 
 function widgetDelete() {
-    if (!confirm('Remove this widget from the dashboard?')) return;
+    if (!confirm(gt('confirm_remove_widget', 'Remove this widget from the dashboard?'))) return;
     widgetPost({ action: 'widget_delete', id: $('#widget-id').val() }, document.getElementById('widget-delete-btn'))
         .done(function () { $('#widget-modal').modal('hide'); widgetRefreshList(); });
 }
@@ -1096,7 +1105,7 @@ function checkAjax(data, btn, msgId, done) {
             if (done) done(d, ok);
         })
         .fail(function () {
-            $('#' + msgId).show().addClass('text-danger').text('Request failed — could not reach the server.');
+            $('#' + msgId).show().addClass('text-danger').text(gt('request_failed_server', 'Request failed — could not reach the server.'));
         })
         .always(function () { $b.prop('disabled', false).html(orig); });
 }
@@ -1119,7 +1128,7 @@ function totpEnable(btn) {
 }
 
 function totpDisable(btn) {
-    if (!confirm('Turn off two-factor login?')) return;
+    if (!confirm(gt('confirm_totp_off', 'Turn off two-factor login?'))) return;
     checkAjax({ action: 'totp_disable', code: $('#totp-code').val() }, btn, 'totp-msg', function (d, ok) {
         if (ok) setTimeout(function () { location.reload(); }, 1500);
     });

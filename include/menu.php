@@ -116,5 +116,5 @@ $gumcp_qs = $_GET;
 </li>
 
 <?php if (defined('LOGIN_REQUIRED') && LOGIN_REQUIRED === true): ?>
-    <li><a href="./logout.php"><?php echo htmlspecialchars(t('nav.logout', 'Logout'), ENT_QUOTES, 'UTF-8'); ?></a></li>
+    <li><a href="./logout.php?token=<?php echo urlencode((string)($_SESSION['csrf_token'] ?? '')); ?>"><?php echo htmlspecialchars(t('nav.logout', 'Logout'), ENT_QUOTES, 'UTF-8'); ?></a></li>
 <?php endif; ?>

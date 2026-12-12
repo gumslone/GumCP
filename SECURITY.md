@@ -77,6 +77,9 @@ Reports we very much **do** want:
   shared machines.
 - Review `command_logs/auth.log` — every sign-in, failed attempt, lockout and
   timeout is recorded there, and the last ten appear on the System Check page.
+- If you turn on **two-factor login**, keep `BASIC_AUTH` off: Basic Auth (and the
+  `update.php` emergency key) sign in with a password alone and cannot ask for a
+  code. System Check warns when both are enabled.
 - Run the built-in **System Check** page — it reports whether authentication is
   configured and whether default passwords are still in use.
 

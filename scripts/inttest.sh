@@ -479,6 +479,48 @@ else
     fail "command_logs/auth.log was never created"
 fi
 
+# ── Review fixes ──────────────────────────────────────────────────────────────
+echo "Review fixes"
+# The session-timeout test above expired the previous session.
+rm -f "$JAR"; token=$(login_token -c "$JAR")
+curl -s -o /dev/null -b "$JAR" -c "$JAR" -X POST "$BASE/index.php" \
+     -d "gumcp_login_user=tester" -d "gumcp_login_pass=correct-horse" -d "csrf_token=$token"
+atoken=$(curl -s -b "$JAR" "$BASE/index.php" | tr '\n' ' ' \
+         | grep -o "CSRF_TOKEN *= *['\"][a-f0-9]*" | head -1 | sed "s/.*['\"]//")
+# Logout needs the session token, so another site cannot sign the admin out.
+curl -s -o /dev/null -b "$JAR" "$BASE/logout.php"
+[ "$(code -b "$JAR" "$BASE/index.php")" = "200" ] \
+    && pass "logout without the token does not sign out" \
+    || fail "a bare GET to logout.php signed the admin out"
+curl -s -o /dev/null -b "$JAR" "$BASE/logout.php?token=$atoken"
+[ "$(code -b "$JAR" "$BASE/index.php")" = "302" ] \
+    && pass "logout with the token signs out" \
+    || fail "logout with a valid token did not sign out"
+
+# Sign back in for what follows (the logout test signed out).
+rm -f "$JAR"; token=$(login_token -c "$JAR")
+curl -s -o /dev/null -b "$JAR" -c "$JAR" -X POST "$BASE/index.php" \
+     -d "gumcp_login_user=tester" -d "gumcp_login_pass=correct-horse" -d "csrf_token=$token"
+atoken=$(curl -s -b "$JAR" "$BASE/index.php" | tr '\n' ' ' \
+         | grep -o "CSRF_TOKEN *= *['\"][a-f0-9]*" | head -1 | sed "s/.*['\"]//")
+
+# TeHyBug: a disabled module accepts nothing, and the database is not in the web root.
+[ "$(code "$BASE/modules/tehybug/track.php?bug_key=x&t=1")" = "404" ] \
+    && pass "a disabled TeHyBug module refuses sensor posts" \
+    || fail "track.php answered while the module is disabled"
+grep -q "command_logs/tehybug.sqlite" "$ROOT/modules/tehybug/db.php" \
+    && grep -q 'sqlite|sqlite3|db' "$ROOT/deploy/gumcp-apache.conf" \
+    && pass "sensor database lives in command_logs/ and SQLite files are denied" \
+    || fail "sensor database is still web-reachable"
+
+# An install with no login configured must not open the updater to everyone.
+cp "$TDIR/app/include/config.php" "$TDIR/config.bak"
+sed -i.tmp "s/define('LOGIN_REQUIRED', true);/define('LOGIN_REQUIRED', false);/" "$TDIR/app/include/config.php"
+c=$(code "$BASE/update.php")
+cp "$TDIR/config.bak" "$TDIR/app/include/config.php"
+[ "$c" != "200" ] && pass "update.php stays closed when no login is configured (HTTP $c)" \
+                  || fail "update.php is open to anyone on an unconfigured install"
+
 # ── Two-factor login, end to end ──────────────────────────────────────────────
 # Last, because it changes what a login needs.
 echo "Two-factor login"

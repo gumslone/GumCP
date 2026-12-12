@@ -526,6 +526,41 @@ out=$(php -r "
 [ "$out" = "abcdefgh" ] && pass "widget rendering, value paths and source validation" \
                         || fail "widgets (got '$out', want 'abcdefgh')"
 
+# ── Review fixes ──────────────────────────────────────────────────────────────
+echo "Review fixes"
+# Debian's cron refuses a crontab whose last line has no newline.
+grep -q '\$schedule . '"'"' '"'"' . \$command . "\\n"' "$ROOT/ajax.php" \
+    && pass "cron_add ends the crontab line with a newline" \
+    || fail "cron_add writes a line without a trailing newline — Debian cron rejects it"
+
+# An alert that could not be delivered must not start its cooldown.
+out=$(php -r "
+    define('ALERT_NTFY_URL', 'http://127.0.0.1:9/unreachable');
+    require '$ROOT/include/alerts.php';
+    \$f = gumcp_alert_state_file();
+    \$before = is_file(\$f) ? file_get_contents(\$f) : null;
+    \$r = gumcp_alert_once('selftest-undeliverable', 't', 'm') === false ? 'a' : '-';
+    \$s = json_decode((string)@file_get_contents(\$f), true);
+    \$r .= empty(\$s['selftest-undeliverable']) ? 'b' : '-';
+    if (\$before === null) { @unlink(\$f); } else { file_put_contents(\$f, \$before); }
+    echo \$r;
+" 2>/dev/null)
+[ "$out" = "ab" ] && pass "an undeliverable alert is retried, not silenced" \
+                  || fail "alert cooldown started although nothing was delivered (got '$out')"
+
+# Parallel failed logins must each be counted.
+TF="$(mktemp -d)"
+mkdir -p "$TF/include" "$TF/command_logs"
+cp "$ROOT/include/auth.php" "$TF/include/"
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    php -r "define('LOGIN_MAX_FAILURES', 1000); require '$TF/include/auth.php'; gumcp_login_record_failure('10.9.9.9');" &
+done
+wait
+count=$(php -r "\$d = json_decode(file_get_contents('$TF/command_logs/.login_attempts.json'), true); echo (int)(\$d['10.9.9.9']['count'] ?? 0);")
+rm -rf "$TF"
+[ "$count" = "20" ] && pass "20 parallel failed logins are all counted" \
+                    || fail "parallel failed logins undercounted (counted $count of 20)"
+
 # ── Upgrade safety ────────────────────────────────────────────────────────────
 # include/config.php is user-owned and never overwritten, so any setting added to
 # config.example.php MUST also have a fallback in config.defaults.php — otherwise
