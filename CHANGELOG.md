@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [2.10.1] — 2026-12-12
 
 Fixes from a full-project review (backend security, backend correctness, UI).
 
