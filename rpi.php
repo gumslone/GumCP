@@ -29,7 +29,7 @@ require_once('./include/header.php');
             <div class="panel panel-primary">
                 <div class="panel-heading">
                     <i class="fa fa-tachometer"></i> <?php echo htmlspecialchars(t('rpi.firmware', 'Firmware & Clocks'), ENT_QUOTES, 'UTF-8'); ?>
-                    <a href="#" onclick="rpiMetrics(); return false;" class="pull-right" style="color:#fff"><i class="fa fa-refresh"></i></a>
+                    <a href="#" onclick="rpiMetrics(); return false;" class="pull-right" style="color:#fff" title="<?php echo htmlspecialchars(t('js.refresh', 'Refresh'), ENT_QUOTES, 'UTF-8'); ?>" aria-label="<?php echo htmlspecialchars(t('js.refresh', 'Refresh'), ENT_QUOTES, 'UTF-8'); ?>"><i class="fa fa-refresh" aria-hidden="true"></i></a>
                 </div>
                 <table class="table table-condensed" style="margin-bottom:0" id="rpi-metrics">
                     <tbody><tr><td class="text-muted" style="padding-left:15px">Loading…</td></tr></tbody>

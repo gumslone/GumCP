@@ -215,4 +215,7 @@ return [
     'js.button_save_failed' => 'Schaltfläche konnte nicht gespeichert werden',
     'js.button_delete_failed' => 'Schaltfläche konnte nicht gelöscht werden',
     'js.hash_failed' => 'Hash konnte nicht neu erzeugt werden',
+    'js.refresh' => 'Aktualisieren',
+    'js.edit' => 'Bearbeiten',
+    'js.no_data' => 'Keine Daten',
 ];

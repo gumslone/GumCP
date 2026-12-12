@@ -215,4 +215,7 @@ return [
     'js.button_save_failed' => 'Не вдалося зберегти кнопку',
     'js.button_delete_failed' => 'Не вдалося видалити кнопку',
     'js.hash_failed' => 'Не вдалося згенерувати хеш',
+    'js.refresh' => 'Оновити',
+    'js.edit' => 'Редагувати',
+    'js.no_data' => 'Немає даних',
 ];

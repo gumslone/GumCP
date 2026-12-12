@@ -919,7 +919,7 @@ function widgetPost(data, btn) {
 /* Render a widget's data into a container. Shared by tiles and the preview. */
 function widgetRenderInto($box, d) {
     var esc = function (s) { return $('<div>').text(s == null ? '' : s).html(); };
-    if (!d) { $box.html('<span class="text-danger">No data</span>'); return; }
+    if (!d) { $box.html('<span class="text-danger">' + $('<div>').text(gt('no_data', 'No data')).html() + '</span>'); return; }
     if (d.kind === 'text') {
         $box.html('<pre style="margin:0; border:0; padding:0; background:none; white-space:pre-wrap; '
             + 'font-size:12px; max-height:160px; overflow:auto" class="' + (d.failed ? 'text-danger' : '') + '">'
@@ -981,8 +981,8 @@ function widgetDraw() {
           + '<i class="fa ' + (icon[w.source] || 'fa-th-large') + ' text-muted"></i> ' + esc(w.title)
           + '<span class="pull-right">'
           + '<small class="widget-time text-muted" style="margin-right:6px"></small>'
-          + '<a href="#" class="widget-refresh text-muted" title="Refresh"><i class="fa fa-refresh"></i></a> '
-          + '<a href="#" class="widget-edit text-muted" title="Edit" style="margin-left:4px"><i class="fa fa-cog"></i></a>'
+          + '<a href="#" class="widget-refresh text-muted" title="' + esc(gt('refresh', 'Refresh')) + '" aria-label="' + esc(gt('refresh', 'Refresh')) + '"><i class="fa fa-refresh" aria-hidden="true"></i></a> '
+          + '<a href="#" class="widget-edit text-muted" title="' + esc(gt('edit', 'Edit')) + '" aria-label="' + esc(gt('edit', 'Edit')) + '" style="margin-left:4px"><i class="fa fa-cog" aria-hidden="true"></i></a>'
           + '</span></div>'
           + '<div class="panel-body widget-body" style="min-height:70px; padding:10px">'
           + '<span class="text-muted"><i class="fa fa-spinner fa-spin"></i></span></div>'

@@ -215,4 +215,7 @@ return [
     'js.button_save_failed' => 'Impossible d\'enregistrer le bouton',
     'js.button_delete_failed' => 'Impossible de supprimer le bouton',
     'js.hash_failed' => 'Impossible de régénérer le hash',
+    'js.refresh' => 'Actualiser',
+    'js.edit' => 'Modifier',
+    'js.no_data' => 'Aucune donnée',
 ];

@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## [2.10.2] — 2026-12-12
+
+### Fixed — accessibility
+- Icon-only controls (the Raspberry Pi and Processes refresh buttons, and the
+  refresh/edit icons on dashboard widgets) now have labels screen readers can
+  announce; "No data" in widgets is translated.
 
 ### Fixed — failed commands looked like successes
 `ssh_run()` reported success whenever the SSH session worked, ignoring the

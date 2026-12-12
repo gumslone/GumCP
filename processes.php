@@ -22,7 +22,7 @@ require_once('./include/header.php');
         <div class="panel-heading">
             <h3 class="panel-title">
                 <?php echo htmlspecialchars(t('proc.title', 'System Processes'), ENT_QUOTES, 'UTF-8'); ?>
-                <a href="?" class="btn btn-success pull-right" style="margin:-6px -11px; color:#fff;">
+                <a href="?" class="btn btn-success pull-right" style="margin:-6px -11px; color:#fff;" title="<?php echo htmlspecialchars(t('js.refresh', 'Refresh'), ENT_QUOTES, 'UTF-8'); ?>" aria-label="<?php echo htmlspecialchars(t('js.refresh', 'Refresh'), ENT_QUOTES, 'UTF-8'); ?>">
                     <i class="fa fa-refresh"></i>
                 </a>
             </h3>

@@ -53,7 +53,10 @@ $show_menu_reorder = !empty($show_menu_reorder);
         'button_load_failed' => t('js.button_load_failed', 'Error loading button data'),
         'button_save_failed' => t('js.button_save_failed', 'Error saving button'),
         'button_delete_failed' => t('js.button_delete_failed', 'Error deleting button'),
-        'hash_failed' => t('js.hash_failed', 'Error regenerating hash')
+        'hash_failed' => t('js.hash_failed', 'Error regenerating hash'),
+        'refresh' => t('js.refresh', 'Refresh'),
+        'edit' => t('js.edit', 'Edit'),
+        'no_data' => t('js.no_data', 'No data')
     ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     </script>
 </head>

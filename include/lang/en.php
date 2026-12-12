@@ -231,4 +231,7 @@ return [
     'scripts.pin_hint' => 'Show this script\'s output as a tile on the dashboard',
     'widget.add' => 'Add widget',
     'widget.hint' => 'Show data from a script, a JSON URL or a JSON file.',
+    'js.refresh' => 'Refresh',
+    'js.edit' => 'Edit',
+    'js.no_data' => 'No data',
 ];
