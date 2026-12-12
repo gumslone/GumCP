@@ -408,6 +408,19 @@ body=$(wpost -d action=widget_list)
 case "$body" in *'"source":"script"'*'"target":"old-pin.sh"'*) pass "pinned scripts migrate to script widgets" ;; *) fail "pin migration: ${body:0:160}" ;; esac
 [ ! -e "$TDIR/app/user_scripts/.pins.json" ] && pass "the old pins file is retired after migrating" || fail ".pins.json still present"
 
+# If user_scripts/ is not writable the migration cannot be saved and reruns on
+# every request. The ids must still be stable, or every tile says "No such widget".
+rm -f "$TDIR/app/user_scripts/.widgets.json"
+echo '["old-pin.sh"]' > "$TDIR/app/user_scripts/.pins.json"
+chmod a-w "$TDIR/app/user_scripts"
+mid=$(wpost -d action=widget_list | grep -o '"id":"[a-z0-9]*"' | head -1 | sed 's/.*:"//; s/"//')
+body=$(wpost -d action=widget_data -d id="$mid")
+chmod u+w "$TDIR/app/user_scripts"
+case "$body" in *"No such widget"*) fail "migrated widget ids change between requests when the migration cannot be saved" ;;
+                *) pass "migrated widgets keep stable ids even when user_scripts/ is read-only" ;; esac
+[ -e "$TDIR/app/user_scripts/.pins.json" ] && pass "the old pins file is kept when the migration cannot be saved" \
+                                           || fail ".pins.json was deleted although nothing was saved"
+
 kill $RSRV 2>/dev/null || true
 
 # ── Recovery updater ──────────────────────────────────────────────────────────

@@ -23,7 +23,11 @@ so reloads never hammer a script, sensor or remote server. Add, edit, test
 `widget-system.sh`, `widget-dht.py`, `widget-weather.py` (Open-Meteo, no key).
 
 Pinned scripts from 2.9.0 become script widgets automatically, and *Pin* in
-the Script Editor still works as a shortcut. Widgets are included in backups.
+the Script Editor still works as a shortcut. Widgets are included in backups. If
+`user_scripts/` is not writable, migrated widgets still work (their ids are
+derived from the script name, so they stay stable even though the migration
+cannot be saved), and the old pins file is only removed once the new one has
+been written.
 ## [2.9.0] — 2026-11-05
 
 ### Added

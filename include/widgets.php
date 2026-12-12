@@ -48,11 +48,15 @@ function gumcp_widgets(): array {
     $list = [];
     foreach ($pins as $name) {
         if (!is_string($name)) continue;
-        $w = gumcp_widget_normalize(['title' => $name, 'source' => 'script', 'target' => $name]);
+        // The id comes from the script name, not random_bytes: if the migrated
+        // list cannot be saved, this conversion reruns on every request, and
+        // random ids would never match between listing a widget and loading it.
+        $w = gumcp_widget_normalize(['id' => substr(md5('pin:' . $name), 0, 12),
+                                     'title' => $name, 'source' => 'script', 'target' => $name]);
         if (is_array($w)) $list[] = $w;
     }
-    if ($list && is_writable(dirname($file))) {
-        gumcp_widgets_save($list);
+    // Retire the old file only once the new one is safely written.
+    if ($list && is_writable(dirname($file)) && gumcp_widgets_save($list)) {
         @unlink(dirname($file) . '/.pins.json');
     }
     return $list;
