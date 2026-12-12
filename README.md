@@ -14,6 +14,19 @@ If you find GumCP useful, please **⭐️ star** the repo to help others find it
 
 ![GumCP dashboard for Raspberry Pi showing live CPU, memory, temperature, network and service status](screenshots/dashboard.png)
 
+**Dashboard widgets** — tiles fed by your own scripts, JSON URLs or JSON files:
+
+![GumCP dashboard widgets showing a garden sensor, outside temperature, solar output and NAS storage](screenshots/widgets.png)
+
+<p>
+  <img src="screenshots/widget-dialog.png" width="48%" alt="Add widget dialog: a JSON URL with a value path, unit and live preview">
+  <img src="screenshots/script-editor-dark.png" width="48%" alt="GumCP Script Editor in the dark theme, editing a DHT22 widget script">
+</p>
+
+**Script Editor** — write shell and Python scripts with syntax highlighting, start from Raspberry Pi examples, run them over SSH, pin them as widgets or schedule them:
+
+![GumCP Script Editor with syntax highlighting and grouped Raspberry Pi example scripts](screenshots/script-editor.png)
+
 More screenshots in the [screenshots folder](screenshots/).
 
 [![Watch the GumCP Raspberry Pi control panel demo video](screenshots/video.png)](https://youtu.be/rCi9OGLOstU)
