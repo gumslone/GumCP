@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Added — dashboard widgets
+Dashboard tiles can now show data from three sources:
+- **Script** — a saved Script Editor script, run over SSH (15 s limit).
+- **URL** — JSON fetched by the Pi itself (5 s limit, 64 KB max). Because the
+  Pi does the fetching, devices on the LAN work, and the browser's CSP and
+  CORS do not get in the way. Only `http(s)://`; redirects are not followed.
+- **File** — a local `.json` file, for data a cron job collects in the
+  background.
+
+Output in GumCP's format — `{"value", "unit", "status", "items"}` — renders as
+a large value coloured by status with label/value rows underneath. Other JSON
+shows its top-level fields; an optional dot path (`main.temp`,
+`sensors.0.value`) picks a single value out of a third-party API, and a unit
+can be set on the widget. Anything that is not JSON shows as plain text.
+
+Each widget has its own refresh interval, and results are cached for that long
+so reloads never hammer a script, sensor or remote server. Add, edit, test
+(live preview) and remove widgets from the dashboard. New examples:
+`widget-system.sh`, `widget-dht.py`, `widget-weather.py` (Open-Meteo, no key).
+
+Pinned scripts from 2.9.0 become script widgets automatically, and *Pin* in
+the Script Editor still works as a shortcut. Widgets are included in backups.
 ## [2.9.0] — 2026-11-05
 
 ### Added

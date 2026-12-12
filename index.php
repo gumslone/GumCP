@@ -246,8 +246,89 @@ require_once('./include/header.php');
         </div>
     </div>
 
-    <!-- Pinned scripts (filled by gumcp.js; hidden when nothing is pinned) -->
-    <div class="row" id="script-tiles" style="display:none"></div>
+    <!-- Dashboard widgets (filled by gumcp.js) -->
+    <div class="row" id="widget-row"></div>
+    <p style="margin:-6px 0 18px">
+        <button type="button" class="btn btn-xs btn-default" onclick="widgetEdit(null)">
+            <i class="fa fa-plus"></i> <?php echo htmlspecialchars(t('widget.add', 'Add widget'), ENT_QUOTES, 'UTF-8'); ?>
+        </button>
+        <small class="text-muted" style="margin-left:6px">
+            <?php echo htmlspecialchars(t('widget.hint', 'Show data from a script, a JSON URL or a JSON file.'), ENT_QUOTES, 'UTF-8'); ?>
+        </small>
+    </p>
+
+    <div class="modal fade" id="widget-modal" tabindex="-1" role="dialog">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" data-dismiss="modal">&times;</button>
+                    <h4 class="modal-title"><i class="fa fa-th-large"></i> <span id="widget-modal-title">Widget</span></h4>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="widget-id">
+                    <div class="form-group">
+                        <label for="widget-title">Title</label>
+                        <input type="text" class="form-control" id="widget-title" maxlength="60" placeholder="Garden sensor">
+                    </div>
+                    <div class="form-group">
+                        <label for="widget-source">Source</label>
+                        <select class="form-control" id="widget-source" onchange="widgetSourceChanged()">
+                            <option value="script">Script from the Script Editor</option>
+                            <option value="url">JSON from a URL</option>
+                            <option value="file">JSON file on this Pi</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="widget-target-script-group">
+                        <label for="widget-target-script">Script</label>
+                        <select class="form-control" id="widget-target-script"></select>
+                        <small class="help-block">Runs over SSH (15 s limit). Print JSON like
+                            <code>{"value": "21.4", "unit": "°C", "status": "ok"}</code> — or any text.</small>
+                    </div>
+                    <div class="form-group" id="widget-target-text-group" style="display:none">
+                        <label for="widget-target-text" id="widget-target-label">Address</label>
+                        <input type="text" class="form-control" id="widget-target-text" maxlength="500">
+                        <small class="help-block" id="widget-target-help"></small>
+                    </div>
+                    <div class="row">
+                        <div class="col-sm-5 form-group">
+                            <label for="widget-path">Value path <small class="text-muted">(optional)</small></label>
+                            <input type="text" class="form-control" id="widget-path" placeholder="main.temp" maxlength="100">
+                        </div>
+                        <div class="col-sm-3 form-group">
+                            <label for="widget-unit">Unit</label>
+                            <input type="text" class="form-control" id="widget-unit" placeholder="°C" maxlength="12">
+                        </div>
+                        <div class="col-sm-4 form-group">
+                            <label for="widget-refresh">Refresh</label>
+                            <select class="form-control" id="widget-refresh">
+                                <option value="30">30 s</option>
+                                <option value="60" selected>1 min</option>
+                                <option value="300">5 min</option>
+                                <option value="900">15 min</option>
+                                <option value="3600">1 hour</option>
+                            </select>
+                        </div>
+                    </div>
+                    <small class="help-block" style="margin-top:-8px">The value path picks one value out of
+                        JSON that is not in GumCP's format, using dots: <code>main.temp</code>,
+                        <code>sensors.0.value</code>.</small>
+                    <div id="widget-preview" style="display:none; margin-top:12px"></div>
+                    <p class="text-danger" id="widget-error" style="display:none; margin:10px 0 0"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-danger pull-left" id="widget-delete-btn" onclick="widgetDelete()">
+                        <i class="fa fa-trash"></i> Remove
+                    </button>
+                    <button type="button" class="btn btn-default" id="widget-test-btn" onclick="widgetTest()">
+                        <i class="fa fa-flask"></i> Test
+                    </button>
+                    <button type="button" class="btn btn-primary" id="widget-save-btn" onclick="widgetSave()">
+                        <i class="fa fa-save"></i> Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- System info + resource bars -->
     <div class="row">

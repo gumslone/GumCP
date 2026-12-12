@@ -503,6 +503,29 @@ head -12 "$ROOT/scripts/alert-check.php" | grep -q "PHP_SAPI !== 'cli'" \
     && pass "alert-check.php refuses to run over HTTP" \
     || fail "alert-check.php can be triggered by URL"
 
+# ── Dashboard widgets ─────────────────────────────────────────────────────────
+echo "Dashboard widgets"
+out=$(php -r "
+    require '$ROOT/include/widgets.php';
+    \$r = '';
+    \$a = gumcp_widget_render('{\"value\":\"21.4\",\"unit\":\"C\",\"status\":\"warn\",\"items\":[{\"label\":\"H\",\"value\":\"48\"}]}', '');
+    \$r .= (\$a['value'] === '21.4' && \$a['status'] === 'warn' && \$a['items'][0] === ['H', '48']) ? 'a' : '-';
+    \$b = gumcp_widget_render('{\"sensors\":[{\"value\":3},{\"value\":7}]}', 'sensors.1.value');
+    \$r .= \$b['value'] === '7' ? 'b' : '-';
+    \$c = gumcp_widget_render('Temperature: 41 C', '');
+    \$r .= (\$c['kind'] === 'text' && \$c['text'] === 'Temperature: 41 C') ? 'c' : '-';
+    \$d = gumcp_widget_render('{\"a\":1}', 'missing');
+    \$r .= !empty(\$d['failed']) ? 'd' : '-';
+    \$e = gumcp_widget_render('{\"status\":\"BOGUS\",\"value\":1}', '');
+    \$r .= \$e['status'] === '' ? 'e' : '-';      // unknown status is dropped, not echoed
+    \$r .= is_string(gumcp_widget_normalize(['source' => 'url', 'target' => 'ftp://x/y.json'])) ? 'f' : '-';
+    \$r .= is_string(gumcp_widget_normalize(['source' => 'file', 'target' => '/etc/../etc/x.json'])) ? 'g' : '-';
+    \$r .= is_string(gumcp_widget_normalize(['source' => 'script', 'target' => '../include/x.sh'])) ? 'h' : '-';
+    echo \$r;
+" 2>/dev/null)
+[ "$out" = "abcdefgh" ] && pass "widget rendering, value paths and source validation" \
+                        || fail "widgets (got '$out', want 'abcdefgh')"
+
 # ── Upgrade safety ────────────────────────────────────────────────────────────
 # include/config.php is user-owned and never overwritten, so any setting added to
 # config.example.php MUST also have a fallback in config.defaults.php — otherwise

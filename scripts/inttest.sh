@@ -345,6 +345,71 @@ else
     pass "a crafted backup cannot write outside the allowed paths"
 fi
 
+# ── Dashboard widgets ─────────────────────────────────────────────────────────
+echo "Dashboard widgets"
+RPORT=$((PORT + 1))
+mkdir -p "$TDIR/remote"
+echo '{"value":"21.4","unit":"°C","status":"warn","items":[{"label":"Humidity","value":"48 %"}]}' > "$TDIR/remote/contract.json"
+echo '{"main":{"temp":12.5,"humidity":80},"name":"Berlin"}' > "$TDIR/remote/weather.json"
+printf '<?php header("Location: file:///etc/passwd"); http_response_code(302);' > "$TDIR/remote/redirect.php"
+php -r 'echo json_encode(["blob" => str_repeat("x", 70000)]);' > "$TDIR/remote/big.json"
+php -S "127.0.0.1:$RPORT" -t "$TDIR/remote" >/dev/null 2>&1 &
+RSRV=$!
+sleep 1
+RBASE="http://127.0.0.1:$RPORT"
+
+wpost() { curl -s -b "$JAR" -X POST "$BASE/ajax.php" -d "csrf_token=$atoken" "$@"; }
+
+body=$(wpost -d action=widget_test -d source=url --data-urlencode "target=$RBASE/contract.json")
+case "$body" in *'"value":"21.4"'*'"status":"warn"'*) pass "a URL in GumCP's format renders value, status and items" ;; *) fail "contract URL: ${body:0:160}" ;; esac
+
+body=$(wpost -d action=widget_test -d source=url --data-urlencode "target=$RBASE/weather.json" -d path=main.temp -d unit=C)
+case "$body" in *'"value":"12.5"'*'"unit":"C"'*) pass "a value path picks one field out of third-party JSON, unit applied" ;; *) fail "value path: ${body:0:160}" ;; esac
+
+body=$(wpost -d action=widget_test -d source=url --data-urlencode "target=$RBASE/weather.json")
+case "$body" in *'"items":[["main"'*'["name","Berlin"]'*) pass "other JSON shows its top-level fields" ;; *) fail "plain JSON: ${body:0:160}" ;; esac
+
+body=$(wpost -d action=widget_test -d source=url --data-urlencode "target=file:///etc/passwd")
+case "$body" in *root:*) fail "a file:// URL was read" ;; *error*) pass "non-http(s) URLs are refused" ;; *) fail "file:// URL: ${body:0:120}" ;; esac
+
+body=$(wpost -d action=widget_test -d source=url --data-urlencode "target=$RBASE/redirect.php")
+case "$body" in *root:*) fail "a redirect was followed to file://" ;; *redirects*) pass "redirects are not followed" ;; *) fail "redirect: ${body:0:160}" ;; esac
+
+body=$(wpost -d action=widget_test -d source=url --data-urlencode "target=$RBASE/big.json")
+case "$body" in *"64 KB"*) pass "responses over 64 KB are refused" ;; *) fail "size cap: ${body:0:120}" ;; esac
+
+echo '{"value":"1"}' > "$TDIR/remote/local.json"
+body=$(wpost -d action=widget_test -d source=file --data-urlencode "target=$TDIR/remote/local.json")
+case "$body" in *'"value":"1"'*) pass "a local JSON file is read" ;; *) fail "file source: ${body:0:120}" ;; esac
+body=$(wpost -d action=widget_test -d source=file --data-urlencode "target=$TDIR/app/include/config.php")
+case "$body" in *LOGIN_PASS*) fail "the file source read config.php" ;; *error*) pass "the file source only accepts .json files" ;; *) fail "file source restriction: ${body:0:120}" ;; esac
+
+# Save, read, and check the cache honours the refresh interval.
+wid=$(wpost -d action=widget_save -d title=Local -d source=file --data-urlencode "target=$TDIR/remote/local.json" -d refresh=300 \
+      | grep -o '"id":"[a-z0-9]*"' | head -1 | sed 's/.*:"//; s/"//')
+[ -n "$wid" ] && pass "a widget saves" || fail "widget_save returned no id"
+wpost -d action=widget_data -d id="$wid" >/dev/null
+echo '{"value":"2"}' > "$TDIR/remote/local.json"
+body=$(wpost -d action=widget_data -d id="$wid")
+case "$body" in *'"value":"1"'*'"cached":true'*) pass "data is cached for the refresh interval" ;; *) fail "cache: ${body:0:160}" ;; esac
+body=$(wpost -d action=widget_data -d id="$wid" -d force=1)
+case "$body" in *'"value":"2"'*) pass "refresh bypasses the cache" ;; *) fail "force refresh: ${body:0:160}" ;; esac
+body=$(wpost -d action=widget_delete -d id="$wid")
+case "$body" in *success*) pass "a widget is removed" ;; *) fail "widget_delete: ${body:0:120}" ;; esac
+[ "$(code -X POST "$BASE/ajax.php" -d action=widget_data -d id="$wid")" = "401" ] \
+    && pass "widget data refuses anonymous requests" \
+    || fail "widget_data answered without a login"
+
+# Old pinned scripts become script widgets on upgrade.
+rm -f "$TDIR/app/user_scripts/.widgets.json"
+printf 'echo pinned\n' > "$TDIR/app/user_scripts/old-pin.sh"
+echo '["old-pin.sh"]' > "$TDIR/app/user_scripts/.pins.json"
+body=$(wpost -d action=widget_list)
+case "$body" in *'"source":"script"'*'"target":"old-pin.sh"'*) pass "pinned scripts migrate to script widgets" ;; *) fail "pin migration: ${body:0:160}" ;; esac
+[ ! -e "$TDIR/app/user_scripts/.pins.json" ] && pass "the old pins file is retired after migrating" || fail ".pins.json still present"
+
+kill $RSRV 2>/dev/null || true
+
 # ── Recovery updater ──────────────────────────────────────────────────────────
 # update.php can run git reset --hard, so it must sit behind the same rules as
 # everything else: no anonymous access, throttled key guessing, expiring sessions.

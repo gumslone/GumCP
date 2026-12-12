@@ -682,6 +682,7 @@ function scriptRefreshList(selectName) {
             { label: 'GPIO',    icon: 'fa-microchip', match: /^gpio-/ },
             { label: 'Motors',  icon: 'fa-cog',       match: /^motor-/ },
             { label: 'Sensors', icon: 'fa-thermometer-half', match: /^sensor-/ },
+            { label: 'Widgets', icon: 'fa-th-large', match: /^widget-/ },
             { label: 'System',  icon: 'fa-linux',     match: /./ }
         ];
         var templates = d.templates || [];
@@ -894,60 +895,188 @@ $(function () {
     });
 });
 
-/* ── Dashboard script tiles (index.php) ──────────────────────────────────── */
+/* ── Dashboard widgets (index.php) ───────────────────────────────────────── */
 
-function dashTileLoad(name, force) {
-    var id = 'tile-' + name.replace(/[^A-Za-z0-9]/g, '_');
-    var $pre = $('#' + id + ' pre'), $meta = $('#' + id + ' .tile-meta');
-    var $btn = $('#' + id + ' button');
-    $btn.prop('disabled', true).find('i').addClass('fa-spin');
-    $.ajax({
-        type: 'POST', url: 'ajax.php', dataType: 'json',
-        // Background: a tile refresh is not user activity for the idle timeout.
-        data: { action: 'script_tile', name: name, force: force ? 1 : 0,
-                csrf_token: CSRF_TOKEN, gumcp_background: force ? 0 : 1 }
-    }).done(function (d) {
-        if (!d || d.type !== 'success') {
-            $pre.css('color', '#a94442').text((d && d.message) || 'Failed');
-            return;
-        }
-        $pre.css('color', d.failed ? '#a94442' : '').text(d.output);
-        var t = new Date(d.time * 1000);
-        $meta.text(('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2));
-    }).fail(function () {
-        $pre.css('color', '#a94442').text('Request failed');
-    }).always(function () {
-        $btn.prop('disabled', false).find('i').removeClass('fa-spin');
+var _widgets = [], _widgetScripts = [], _widgetTimers = {};
+
+function widgetPost(data, btn) {
+    var $b = btn ? $(btn) : null, orig = $b ? $b.html() : '';
+    if ($b) $b.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i>');
+    data.csrf_token = CSRF_TOKEN;
+    return $.ajax({ type: 'POST', url: 'ajax.php', dataType: 'json', data: data })
+        .always(function () { if ($b) $b.prop('disabled', false).html(orig); });
+}
+
+/* Render a widget's data into a container. Shared by tiles and the preview. */
+function widgetRenderInto($box, d) {
+    var esc = function (s) { return $('<div>').text(s == null ? '' : s).html(); };
+    if (!d) { $box.html('<span class="text-danger">No data</span>'); return; }
+    if (d.kind === 'text') {
+        $box.html('<pre style="margin:0; border:0; padding:0; background:none; white-space:pre-wrap; '
+            + 'font-size:12px; max-height:160px; overflow:auto" class="' + (d.failed ? 'text-danger' : '') + '">'
+            + esc(d.text) + '</pre>');
+        return;
+    }
+    var cls = d.status === 'error' ? 'text-danger' : (d.status === 'warn' ? 'text-warning'
+            : (d.status === 'ok' ? 'text-success' : ''));
+    var html = '';
+    if (d.value !== null && d.value !== undefined) {
+        html += '<div class="' + cls + '" style="font-size:32px; font-weight:bold; line-height:1.15; text-align:center">'
+              + esc(d.value) + (d.unit ? ' <small style="font-size:55%">' + esc(d.unit) + '</small>' : '') + '</div>';
+    }
+    if (d.items && d.items.length) {
+        html += '<table class="table table-condensed" style="margin:' + (html ? '8px' : '0') + ' 0 0; font-size:13px">';
+        d.items.forEach(function (it) {
+            html += '<tr><td class="text-muted" style="border-top:0; padding:2px 4px">' + esc(it[0]) + '</td>'
+                  + '<td style="border-top:0; padding:2px 4px; text-align:right">' + esc(it[1]) + '</td></tr>';
+        });
+        html += '</table>';
+    }
+    $box.html(html || '<span class="text-muted">(empty)</span>');
+}
+
+function widgetLoad(w, force) {
+    var $tile = $('#widget-' + w.id);
+    $tile.find('.widget-refresh i').addClass('fa-spin');
+    widgetPost({ action: 'widget_data', id: w.id, force: force ? 1 : 0,
+                 // Automatic refreshes are not user activity for the idle timeout.
+                 gumcp_background: force ? 0 : 1 })
+        .done(function (r) {
+            if (!r || r.type !== 'success') {
+                widgetRenderInto($tile.find('.widget-body'), { kind: 'text', failed: true, text: (r && r.message) || 'Failed' });
+                return;
+            }
+            widgetRenderInto($tile.find('.widget-body'), r.data);
+            var t = new Date(r.data.time * 1000);
+            $tile.find('.widget-time').text(('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2));
+        })
+        .fail(function () {
+            widgetRenderInto($tile.find('.widget-body'), { kind: 'text', failed: true, text: 'Request failed' });
+        })
+        .always(function () { $tile.find('.widget-refresh i').removeClass('fa-spin'); });
+}
+
+function widgetDraw() {
+    var $row = $('#widget-row');
+    if (!$row.length) return;
+    var esc = function (s) { return $('<div>').text(s == null ? '' : s).html(); };
+    var icon = { script: 'fa-code', url: 'fa-globe', file: 'fa-file-text-o' };
+    Object.keys(_widgetTimers).forEach(function (k) { clearInterval(_widgetTimers[k]); });
+    _widgetTimers = {};
+    $row.empty();
+    _widgets.forEach(function (w) {
+        $row.append(
+            '<div class="col-md-3 col-sm-6" id="widget-' + w.id + '">'
+          + '<div class="panel panel-default">'
+          + '<div class="panel-heading" style="padding:6px 10px">'
+          + '<i class="fa ' + (icon[w.source] || 'fa-th-large') + ' text-muted"></i> ' + esc(w.title)
+          + '<span class="pull-right">'
+          + '<small class="widget-time text-muted" style="margin-right:6px"></small>'
+          + '<a href="#" class="widget-refresh text-muted" title="Refresh"><i class="fa fa-refresh"></i></a> '
+          + '<a href="#" class="widget-edit text-muted" title="Edit" style="margin-left:4px"><i class="fa fa-cog"></i></a>'
+          + '</span></div>'
+          + '<div class="panel-body widget-body" style="min-height:70px; padding:10px">'
+          + '<span class="text-muted"><i class="fa fa-spinner fa-spin"></i></span></div>'
+          + '</div></div>');
+        var $t = $('#widget-' + w.id);
+        $t.find('.widget-refresh').on('click', function (e) { e.preventDefault(); widgetLoad(w, true); });
+        $t.find('.widget-edit').on('click', function (e) { e.preventDefault(); widgetEdit(w); });
+        widgetLoad(w, false);
+        // Re-poll on the widget's own interval; the server cache makes extra polls cheap.
+        _widgetTimers[w.id] = setInterval(function () { widgetLoad(w, false); },
+                                          Math.max(30, w.refresh) * 1000);
     });
 }
 
-$(function () {
-    var $row = $('#script-tiles');
-    if (!$row.length) return;
-    $.ajax({
-        type: 'POST', url: 'ajax.php', dataType: 'json',
-        data: { action: 'script_list', csrf_token: CSRF_TOKEN, gumcp_background: 1 }
-    }).done(function (d) {
-        var pins = (d && d.type === 'success' && d.pins) || [];
-        if (!pins.length) return;
-        var esc = function (s) { return $('<div>').text(s).html(); };
-        pins.forEach(function (name) {
-            var id = 'tile-' + name.replace(/[^A-Za-z0-9]/g, '_');
-            $row.append(
-                '<div class="col-md-4 col-sm-6" id="' + id + '">'
-              + '<div class="panel panel-default">'
-              + '<div class="panel-heading"><i class="fa fa-code"></i> ' + esc(name)
-              + ' <button type="button" class="btn btn-xs btn-default pull-right" title="Run again">'
-              + '<i class="fa fa-refresh"></i></button>'
-              + '<small class="tile-meta text-muted pull-right" style="margin-right:8px"></small></div>'
-              + '<pre class="panel-body" style="margin:0; border:0; border-radius:0; max-height:180px; '
-              + 'overflow:auto; white-space:pre-wrap; font-size:12px">…</pre>'
-              + '</div></div>');
-            $('#' + id + ' button').on('click', function () { dashTileLoad(name, true); });
-            dashTileLoad(name, false);
-        });
-        $row.show();
+function widgetRefreshList() {
+    return widgetPost({ action: 'widget_list', gumcp_background: 1 }).done(function (r) {
+        if (!r || r.type !== 'success') return;
+        _widgets = r.widgets || [];
+        _widgetScripts = r.scripts || [];
+        widgetDraw();
     });
+}
+
+function widgetSourceChanged() {
+    var src = $('#widget-source').val();
+    $('#widget-target-script-group').toggle(src === 'script');
+    $('#widget-target-text-group').toggle(src !== 'script');
+    if (src === 'url') {
+        $('#widget-target-label').text('Address');
+        $('#widget-target-text').attr('placeholder', 'http://192.168.1.50/data.json');
+        $('#widget-target-help').text('Fetched by the Pi itself (5 s limit, 64 KB max, redirects are not followed) — so devices on your LAN work too.');
+    } else if (src === 'file') {
+        $('#widget-target-label').text('File');
+        $('#widget-target-text').attr('placeholder', '/home/pi/sensor.json');
+        $('#widget-target-help').text('A .json file the web server can read — e.g. written by a cron job for data that is slow to collect.');
+    }
+}
+
+function widgetEdit(w) {
+    var $sel = $('#widget-target-script').empty();
+    if (!_widgetScripts.length) $sel.append('<option value="">No saved scripts yet — create one in the Script Editor</option>');
+    _widgetScripts.forEach(function (n) { $('<option></option>').attr('value', n).text(n).appendTo($sel); });
+
+    $('#widget-modal-title').text(w ? 'Edit widget' : 'Add widget');
+    $('#widget-id').val(w ? w.id : '');
+    $('#widget-title').val(w ? w.title : '');
+    $('#widget-source').val(w ? w.source : 'script');
+    if (w && w.source === 'script') $sel.val(w.target);
+    $('#widget-target-text').val(w && w.source !== 'script' ? w.target : '');
+    $('#widget-path').val(w ? w.path : '');
+    $('#widget-unit').val(w ? (w.unit || '') : '');
+    $('#widget-refresh').val(String(w ? w.refresh : 60));
+    if (!$('#widget-refresh').val()) $('#widget-refresh').val('60');
+    $('#widget-delete-btn').toggle(!!w);
+    $('#widget-error, #widget-preview').hide();
+    widgetSourceChanged();
+    $('#widget-modal').modal('show');
+}
+
+function widgetForm() {
+    var src = $('#widget-source').val();
+    return {
+        id: $('#widget-id').val(),
+        title: $.trim($('#widget-title').val()),
+        source: src,
+        target: src === 'script' ? $('#widget-target-script').val() : $.trim($('#widget-target-text').val()),
+        path: $.trim($('#widget-path').val()),
+        unit: $.trim($('#widget-unit').val()),
+        refresh: $('#widget-refresh').val()
+    };
+}
+
+function widgetTest() {
+    var data = widgetForm();
+    data.action = 'widget_test';
+    $('#widget-error').hide();
+    widgetPost(data, document.getElementById('widget-test-btn')).done(function (r) {
+        if (!r || r.type !== 'success') { $('#widget-error').text((r && r.message) || 'Failed').show(); return; }
+        var $p = $('#widget-preview').show()
+            .html('<div class="panel panel-default" style="margin:0"><div class="panel-heading" style="padding:6px 10px">Preview</div>'
+                + '<div class="panel-body" style="padding:10px"></div></div>');
+        widgetRenderInto($p.find('.panel-body'), r.data);
+    }).fail(function () { $('#widget-error').text('Request failed').show(); });
+}
+
+function widgetSave() {
+    var data = widgetForm();
+    data.action = 'widget_save';
+    widgetPost(data, document.getElementById('widget-save-btn')).done(function (r) {
+        if (!r || r.type !== 'success') { $('#widget-error').text((r && r.message) || 'Failed').show(); return; }
+        $('#widget-modal').modal('hide');
+        widgetRefreshList();
+    }).fail(function () { $('#widget-error').text('Request failed').show(); });
+}
+
+function widgetDelete() {
+    if (!confirm('Remove this widget from the dashboard?')) return;
+    widgetPost({ action: 'widget_delete', id: $('#widget-id').val() }, document.getElementById('widget-delete-btn'))
+        .done(function () { $('#widget-modal').modal('hide'); widgetRefreshList(); });
+}
+
+$(function () {
+    if ($('#widget-row').length) widgetRefreshList();
 });
 
 /* ── System Check: two-factor and alerts (check.php) ─────────────────────── */

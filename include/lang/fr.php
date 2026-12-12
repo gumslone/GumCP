@@ -190,4 +190,6 @@ return [
     'scripts.bg_hint' => 'Pour les scripts longs : s\'exécute détaché et écrit la sortie dans un journal',
     'scripts.pin' => 'Épingler',
     'scripts.pin_hint' => 'Afficher la sortie de ce script en tuile sur le tableau de bord',
+    'widget.add' => 'Ajouter un widget',
+    'widget.hint' => 'Afficher des données d\'un script, d\'une URL JSON ou d\'un fichier JSON.',
 ];

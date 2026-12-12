@@ -891,55 +891,87 @@ switch ($action) {
         $out = @unlink($path) ? ok('Deleted') : err('Could not delete the file');
         break;
 
-    // ── Script Editor: pin / unpin a script as a dashboard tile ───────────────
+    // ── Script Editor: pin / unpin a script (a shortcut for a script widget) ──
     case 'script_pin':
+        require_once(__DIR__ . '/include/widgets.php');
         $name = (string)($_POST['name'] ?? '');
         $on   = !empty($_POST['pinned']);
-        if (!preg_match('/\.(sh|py)$/', $name) || gumcp_script_path($name, true) === '') {
-            $out = err('Only saved .sh and .py scripts can be pinned');
-            break;
-        }
-        $pins = array_values(array_diff(gumcp_script_pins(), [$name]));
+        $list = array_values(array_filter(gumcp_widgets(), function ($w) use ($name) {
+            return !($w['source'] === 'script' && $w['target'] === $name);
+        }));
         if ($on) {
-            if (count($pins) >= 6) {
-                $out = err('At most 6 scripts can be pinned to the dashboard');
+            if (count($list) >= GUMCP_WIDGET_MAX) {
+                $out = err('At most ' . GUMCP_WIDGET_MAX . ' dashboard widgets');
                 break;
             }
-            $pins[] = $name;
+            $w = gumcp_widget_normalize(['source' => 'script', 'target' => $name, 'title' => $name]);
+            if (!is_array($w)) { $out = err($w); break; }
+            $list[] = $w;
         }
-        if (@file_put_contents(gumcp_scripts_dir() . '/.pins.json', json_encode($pins), LOCK_EX) === false) {
+        if (!gumcp_widgets_save($list)) {
             $out = err('Could not save — is user_scripts/ writable by the web server?');
             break;
         }
-        $out = ok($on ? 'Pinned to the dashboard' : 'Unpinned', ['pins' => $pins]);
+        $out = ok($on ? 'Pinned to the dashboard' : 'Unpinned', ['pins' => gumcp_script_pins()]);
         break;
 
-    // ── Dashboard: output of one pinned script ────────────────────────────────
-    // Only pinned scripts run here, each capped at 15 s, and the result is
-    // cached for a minute so reloading the dashboard does not hammer SSH (or a
-    // sensor that dislikes being read too often).
-    case 'script_tile':
-        $name = (string)($_POST['name'] ?? '');
-        if (!in_array($name, gumcp_script_pins(), true)) {
-            $out = err('Not a pinned script');
+    // ── Dashboard widgets ─────────────────────────────────────────────────────
+    case 'widget_list':
+        require_once(__DIR__ . '/include/widgets.php');
+        $out = ok('ok', ['widgets' => gumcp_widgets(), 'scripts' => array_values(array_filter(
+            array_map('basename', glob(gumcp_scripts_dir() . '/*.{sh,py}', GLOB_BRACE) ?: []),
+            'gumcp_script_name_valid'))]);
+        break;
+
+    case 'widget_save':
+        require_once(__DIR__ . '/include/widgets.php');
+        $w = gumcp_widget_normalize($_POST);
+        if (!is_array($w)) { $out = err($w); break; }
+        $list = gumcp_widgets();
+        $found = false;
+        foreach ($list as $i => $old) {
+            if ($old['id'] === $w['id']) { $list[$i] = $w; $found = true; }
+        }
+        if (!$found) {
+            if (count($list) >= GUMCP_WIDGET_MAX) { $out = err('At most ' . GUMCP_WIDGET_MAX . ' dashboard widgets'); break; }
+            $list[] = $w;
+        }
+        if (!gumcp_widgets_save($list)) { $out = err('Could not save — is user_scripts/ writable by the web server?'); break; }
+        @unlink(gumcp_widget_cache_file($w));   // a changed source must not show stale data
+        $out = ok('Saved', ['widget' => $w]);
+        break;
+
+    case 'widget_delete':
+        require_once(__DIR__ . '/include/widgets.php');
+        $id = (string)($_POST['id'] ?? '');
+        $list = array_values(array_filter(gumcp_widgets(), function ($w) use ($id) { return $w['id'] !== $id; }));
+        $out = gumcp_widgets_save($list) ? ok('Removed') : err('Could not save');
+        break;
+
+    // Run an unsaved configuration once, so the dialog can show what the
+    // widget will look like before it is added. Never cached.
+    case 'widget_test':
+        require_once(__DIR__ . '/include/widgets.php');
+        $w = gumcp_widget_normalize($_POST);
+        if (!is_array($w)) { $out = err($w); break; }
+        $out = ok('ok', ['data' => gumcp_widget_collect($w, 'ssh_run')]);
+        break;
+
+    // Data for one saved widget, cached for its refresh interval so reloading
+    // the dashboard never hammers a script, a sensor or a remote server.
+    case 'widget_data':
+        require_once(__DIR__ . '/include/widgets.php');
+        $w = gumcp_widget_find((string)($_POST['id'] ?? ''));
+        if ($w === null) { $out = err('No such widget'); break; }
+        $cache = gumcp_widget_cache_file($w);
+        $hit = json_decode((string)@file_get_contents($cache), true);
+        if (empty($_POST['force']) && is_array($hit) && time() - (int)($hit['time'] ?? 0) < (int)$w['refresh']) {
+            $out = ok('ok', ['data' => $hit, 'cached' => true]);
             break;
         }
-        $cache = __DIR__ . '/command_logs/.tile_' . md5($name) . '.json';
-        $hit   = json_decode((string)@file_get_contents($cache), true);
-        if (empty($_POST['force']) && is_array($hit) && time() - (int)($hit['time'] ?? 0) < 60) {
-            $out = ok('ok', ['output' => (string)$hit['output'], 'failed' => !empty($hit['failed']),
-                             'time' => (int)$hit['time'], 'cached' => true]);
-            break;
-        }
-        $interp = substr($name, -3) === '.py' ? 'python3' : 'bash';
-        $result = ssh_run('timeout 15 ' . $interp . ' '
-                        . escapeshellarg(gumcp_script_path($name, true)) . ' 2>&1');
-        $text = $result['success'] ? trim((string)$result['output']) : (string)($result['error'] ?? 'Run failed');
-        if (strlen($text) > 4000) $text = substr($text, 0, 4000) . "\n…";
-        $tile = ['output' => $text === '' ? '(no output)' : $text,
-                 'failed' => !$result['success'], 'time' => time()];
-        @file_put_contents($cache, json_encode($tile), LOCK_EX);
-        $out = ok('ok', $tile + ['cached' => false]);
+        $data = gumcp_widget_collect($w, 'ssh_run');
+        @file_put_contents($cache, json_encode($data), LOCK_EX);
+        $out = ok('ok', ['data' => $data, 'cached' => false]);
         break;
 
     // ── Script Editor: run over SSH, like everything else ─────────────────────
@@ -1398,19 +1430,19 @@ function gumcp_config_define(string $name, string $value_php): string {
     return '';
 }
 
-/** Scripts pinned to the dashboard (names only), stored beside the scripts. */
+/** Scripts shown on the dashboard — the targets of script widgets. */
 function gumcp_script_pins(): array {
-    $raw = @file_get_contents(gumcp_scripts_dir() . '/.pins.json');
-    $pins = is_string($raw) ? json_decode($raw, true) : null;
-    if (!is_array($pins)) return [];
+    require_once(__DIR__ . '/include/widgets.php');
     $out = [];
-    foreach ($pins as $n) {
-        // Only names that are still valid, runnable and present.
-        if (is_string($n) && preg_match('/\\.(sh|py)$/', $n) && gumcp_script_path($n, true) !== '') {
-            $out[] = $n;
-        }
+    foreach (gumcp_widgets() as $w) {
+        if ($w['source'] === 'script') $out[] = $w['target'];
     }
     return array_values(array_unique($out));
+}
+
+/** Cache file for a widget, keyed by its configuration so edits invalidate it. */
+function gumcp_widget_cache_file(array $w): string {
+    return __DIR__ . '/command_logs/.widget_' . md5(json_encode([$w['id'], $w['source'], $w['target'], $w['path']])) . '.json';
 }
 
 /** Directory holding the user's editable scripts. Web access is denied. */

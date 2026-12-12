@@ -190,4 +190,6 @@ return [
     'scripts.bg_hint' => 'Für lang laufende Skripte: läuft losgelöst und schreibt die Ausgabe in ein Protokoll',
     'scripts.pin' => 'Anheften',
     'scripts.pin_hint' => 'Ausgabe dieses Skripts als Kachel in der Übersicht anzeigen',
+    'widget.add' => 'Widget hinzufügen',
+    'widget.hint' => 'Daten aus einem Skript, einer JSON-URL oder einer JSON-Datei anzeigen.',
 ];

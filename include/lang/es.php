@@ -190,4 +190,6 @@ return [
     'scripts.bg_hint' => 'Para scripts largos: se ejecuta separado y escribe la salida en un registro',
     'scripts.pin' => 'Fijar',
     'scripts.pin_hint' => 'Mostrar la salida de este script como tarjeta en el panel',
+    'widget.add' => 'Añadir widget',
+    'widget.hint' => 'Mostrar datos de un script, una URL JSON o un archivo JSON.',
 ];
