@@ -56,3 +56,15 @@ jobs:
             exit 1
           fi
           echo "No PHP 7.1+ syntax patterns found."
+
+  # Everything that runs over SSH — scripts, background runs, script widgets,
+  # crontab edits, alerts — against a real sshd, php-ssh2 and Debian's cron, in
+  # Debian bookworm (the base of Raspberry Pi OS). The other jobs cannot reach
+  # these paths, which is how a cron bug that only Debian's crontab rejects
+  # shipped while every check stayed green.
+  ssh-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: SSH integration test (Debian bookworm container)
+        run: bash scripts/ssh-inttest-docker.sh

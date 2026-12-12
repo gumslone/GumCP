@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed — failed commands looked like successes
+`ssh_run()` reported success whenever the SSH session worked, ignoring the
+command's exit status. That is why the cron bug fixed in 2.10.1 was invisible
+on a Pi: crontab refused the line, and the panel still said "Cron job added".
+`ssh_run()` now returns the exit code, and the cron actions report a refused
+change as an error. Other callers keep their behaviour — commands such as
+`systemctl is-active` or `grep` exit non-zero as a normal answer.
+
+### Testing — SSH paths now run in CI
+New `scripts/ssh-inttest.sh` exercises everything that runs over SSH against a
+real sshd, `php-ssh2` and Debian's crontab, inside a Debian bookworm container
+(the base of Raspberry Pi OS): scripts, background runs, script widgets, adding
+and removing cron jobs, multi-line command refusal, crontab failure reporting,
+and alert delivery to a stand-in ntfy server. It runs as a new CI job, and
+locally with `bash scripts/ssh-inttest-docker.sh`. Run against 2.10.0 it
+reproduces the field bug exactly — two "Cron job added" replies and an empty
+crontab.
 ## [2.10.1] — 2026-12-12
 
 Fixes from a full-project review (backend security, backend correctness, UI).

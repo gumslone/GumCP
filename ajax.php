@@ -1083,7 +1083,14 @@ switch ($action) {
         $b64 = base64_encode($line);
         $cmd = '( crontab -l 2>/dev/null; echo ' . escapeshellarg($b64) . ' | base64 -d ) | crontab -';
         $r = ssh_run($cmd . ' 2>&1');
-        $out = $r['success'] ? ok('Cron job added') : err($r['error']);
+        if (!$r['success']) { $out = err($r['error']); break; }
+        // crontab refuses bad input with a non-zero exit — report it, don't
+        // claim the job was added.
+        if (($r['exit'] ?? 0) !== 0) {
+            $out = err('crontab refused the change: ' . ($r['output'] !== '' ? $r['output'] : 'exit ' . $r['exit']));
+            break;
+        }
+        $out = ok('Cron job added');
         break;
 
     // ── Cron: delete the Nth line of the user crontab (via SSH) ───────────────
@@ -1099,7 +1106,12 @@ switch ($action) {
         $b64 = base64_encode($new === '' ? '' : $new . "\n");
         $cmd = 'echo ' . escapeshellarg($b64) . ' | base64 -d | crontab -';
         $r = ssh_run($cmd . ' 2>&1');
-        $out = $r['success'] ? ok('Cron job removed') : err($r['error']);
+        if (!$r['success']) { $out = err($r['error']); break; }
+        if (($r['exit'] ?? 0) !== 0) {
+            $out = err('crontab refused the change: ' . ($r['output'] !== '' ? $r['output'] : 'exit ' . $r['exit']));
+            break;
+        }
+        $out = ok('Cron job removed');
         break;
 
     // ── Raspberry Pi: vcgencmd metrics ────────────────────────────────────────

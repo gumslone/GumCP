@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# GumCP SSH integration test — the parts scripts/inttest.sh cannot reach.
+#
+# Everything that runs over SSH (scripts, background runs, script widgets,
+# crontab edits) was only ever exercised on real hardware, and that is where
+# bugs hid: cron_add wrote a line Debian's cron refuses, while ssh_run reported
+# success. This test runs those paths against a real sshd, php-ssh2 and
+# Debian's crontab.
+#
+# It changes system state (creates a user, starts sshd), so it refuses to run
+# outside a throwaway container. Use scripts/ssh-inttest-docker.sh, which runs
+# it in Debian bookworm — the base of Raspberry Pi OS.
+set -u
+
+if [ ! -f /.dockerenv ] && [ "${GUMCP_SSH_TEST_I_AM_DISPOSABLE:-}" != "yes" ]; then
+    echo "Refusing to run: this test creates a user and starts sshd."
+    echo "Run scripts/ssh-inttest-docker.sh instead."
+    exit 2
+fi
+
+SRC="${1:-/src}"
+APP=/srv/gumcp
+PORT=8970
+NPORT=8971
+BASE="http://127.0.0.1:$PORT"
+JAR=/tmp/gumcp-cookies.txt
+PASS=0
+FAIL=0
+pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
+fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }
+
+SSH_USER=gumcptest
+SSH_PASS='Ssh-test-pass-1'
+
+# ── System setup ──────────────────────────────────────────────────────────────
+id "$SSH_USER" >/dev/null 2>&1 || useradd -m -s /bin/bash "$SSH_USER"
+echo "$SSH_USER:$SSH_PASS" | chpasswd
+mkdir -p /run/sshd
+printf 'PasswordAuthentication yes\nKbdInteractiveAuthentication yes\nUsePAM yes\n' \
+    > /etc/ssh/sshd_config.d/00-gumcp-test.conf
+/usr/sbin/sshd || { echo "sshd failed to start"; exit 1; }
+
+# ── Throwaway install, served as www-data like Apache would ───────────────────
+rm -rf "$APP"
+cp -R "$SRC" "$APP"
+rm -rf "$APP/.git" "$APP/graphify-out" "$APP/command_logs" "$APP/buttons" "$APP"/user_scripts/*.sh "$APP"/user_scripts/*.py
+mkdir -p "$APP/command_logs" "$APP/buttons" "$APP/user_scripts" /tmp/ntfy
+cat > "$APP/include/config.php" <<CFG
+<?php
+declare(strict_types=1);
+define('SSH_PORT', '22');
+define('SSH_USER', '$SSH_USER');
+define('SSH_PASS', '$SSH_PASS');
+define('LOGIN_REQUIRED', true);
+define('LOGIN_USER', 'tester');
+define('LOGIN_PASS', 'correct-horse');
+define('ALERT_NTFY_URL', 'http://127.0.0.1:$NPORT/gumcp-test');
+\$gumcp_modules = ['button_api' => ['module_active' => 0]];
+CFG
+chown -R www-data:www-data "$APP/command_logs" "$APP/buttons" "$APP/user_scripts"
+chmod -R a+rX "$APP"
+
+# A stand-in ntfy server that records what it receives.
+cat > /tmp/ntfy/index.php <<'NTFY'
+<?php
+file_put_contents('/tmp/ntfy/received.txt',
+    ($_SERVER['HTTP_TITLE'] ?? '') . "\n" . file_get_contents('php://input') . "\n", FILE_APPEND);
+echo '{"id":"ok"}';
+NTFY
+chmod 777 /tmp/ntfy
+runuser -u www-data -- php -S "127.0.0.1:$NPORT" /tmp/ntfy/index.php >/dev/null 2>&1 &
+runuser -u www-data -- php -S "127.0.0.1:$PORT" -t "$APP" >/tmp/gumcp-server.log 2>&1 &
+for _ in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "$BASE/login.php" && break; sleep 0.5; done
+
+# ── Sign in ───────────────────────────────────────────────────────────────────
+token=$(curl -s -c "$JAR" "$BASE/login.php" | tr '\n' ' ' \
+        | grep -o 'name="csrf_token"[^>]*value="[a-f0-9]*' | head -1 | sed 's/.*value="//')
+curl -s -o /dev/null -b "$JAR" -c "$JAR" -X POST "$BASE/index.php" \
+     -d gumcp_login_user=tester -d gumcp_login_pass=correct-horse -d "csrf_token=$token"
+atoken=$(curl -s -b "$JAR" "$BASE/index.php" | tr '\n' ' ' \
+         | grep -o "CSRF_TOKEN *= *['\"][a-f0-9]*" | head -1 | sed "s/.*['\"]//")
+[ -n "$atoken" ] || { echo "login failed"; tail -20 /tmp/gumcp-server.log; exit 1; }
+post() { curl -s -b "$JAR" -X POST "$BASE/ajax.php" -d "csrf_token=$atoken" "$@"; }
+
+# ── The environment really is strict ──────────────────────────────────────────
+# Prove the test can catch the original bug: Debian's crontab must refuse a
+# file without a trailing newline. If it ever accepts one, the cron checks
+# below no longer prove anything.
+echo "Environment"
+if printf '* * * * * true' | runuser -u "$SSH_USER" -- crontab - 2>/dev/null; then
+    fail "this crontab accepts a missing trailing newline — the cron checks cannot catch that bug"
+else
+    pass "Debian's crontab refuses a line without a trailing newline (as on a Pi)"
+fi
+runuser -u "$SSH_USER" -- crontab -r 2>/dev/null
+
+# ── ssh_run ───────────────────────────────────────────────────────────────────
+echo "SSH"
+post -d action=script_save -d name=whoami.sh --data-urlencode 'content=echo "hello-$(whoami)"' >/dev/null
+body=$(post -d action=script_run -d name=whoami.sh)
+case "$body" in *"hello-$SSH_USER"*) pass "a script runs over SSH as the SSH user" ;; *) fail "script_run: ${body:0:200}" ;; esac
+
+# ── Background runs ───────────────────────────────────────────────────────────
+echo "Background runs"
+post -d action=script_save -d name=slow.sh --data-urlencode $'content=echo started\nsleep 2\necho finished' >/dev/null
+body=$(post -d action=script_run -d name=slow.sh -d background=1)
+log=$(printf '%s' "$body" | grep -o '"log":"[^"]*"' | sed 's/.*:"//; s/"//')
+case "$body" in *success*) pass "a background run returns at once" ;; *) fail "background start: ${body:0:200}" ;; esac
+sleep 4
+body=$(post -d action=command_log_view --data-urlencode "log_file=$log")
+case "$body" in *started*finished*) pass "its output reaches the log, written by the SSH user" ;; *) fail "background log: ${body:0:200}" ;; esac
+
+# ── Script widgets ────────────────────────────────────────────────────────────
+echo "Script widgets"
+post -d action=script_save -d name=widget.sh \
+     --data-urlencode 'content=echo "{\"value\": \"42\", \"unit\": \"rpm\", \"status\": \"warn\"}"' >/dev/null
+wid=$(post -d action=widget_save -d source=script -d target=widget.sh -d title=Fan \
+      | grep -o '"id":"[a-z0-9]*"' | head -1 | sed 's/.*:"//; s/"//')
+body=$(post -d action=widget_data -d id="$wid" -d force=1)
+case "$body" in *'"value":"42"'*'"unit":"rpm"'*'"status":"warn"'*) pass "a script widget renders the script's JSON" ;; *) fail "script widget: ${body:0:200}" ;; esac
+
+# ── Cron ──────────────────────────────────────────────────────────────────────
+echo "Cron"
+body=$(post -d action=cron_add -d 'schedule=*/5 * * * *' --data-urlencode 'command=echo gumcp-first')
+case "$body" in *success*) pass "cron_add succeeds" ;; *) fail "cron_add: ${body:0:200}" ;; esac
+body=$(post -d action=cron_add -d 'schedule=0 4 * * *' --data-urlencode 'command=echo gumcp-second')
+case "$body" in *success*) pass "a second job is added" ;; *) fail "second cron_add: ${body:0:200}" ;; esac
+
+tab=$(runuser -u "$SSH_USER" -- crontab -l 2>/dev/null)
+case "$tab" in *"*/5 * * * * echo gumcp-first"*"0 4 * * * echo gumcp-second"*) pass "both jobs are really in the user's crontab" ;; *) fail "crontab content: $tab" ;; esac
+[ "$(printf '%s\n' "$tab" | grep -c gumcp-)" = "2" ] && pass "each job is on its own line" || fail "jobs not on separate lines"
+
+body=$(post -d action=cron_list)
+case "$body" in *gumcp-first*gumcp-second*) pass "the Cron page lists them" ;; *) fail "cron_list: ${body:0:200}" ;; esac
+
+body=$(post -d action=cron_delete -d index=0)
+tab=$(runuser -u "$SSH_USER" -- crontab -l 2>/dev/null)
+case "$body$tab" in *success*gumcp-second*) case "$tab" in *gumcp-first*) fail "cron_delete left the job" ;; *) pass "cron_delete removes exactly that job" ;; esac ;;
+                    *) fail "cron_delete: ${body:0:200}" ;; esac
+
+body=$(post -d action=cron_add -d 'schedule=* * * * *' --data-urlencode $'command=echo a\n* * * * * echo injected')
+case "$body" in *"single line"*) pass "a multi-line command is refused" ;; *) fail "multi-line command: ${body:0:200}" ;; esac
+
+# ssh_run now reports the exit status, and crontab failures surface as errors.
+chmod 000 /usr/bin/crontab 2>/dev/null
+body=$(post -d action=cron_add -d 'schedule=* * * * *' --data-urlencode 'command=echo x')
+chmod 2755 /usr/bin/crontab 2>/dev/null
+case "$body" in *error*) pass "a crontab failure is reported, not claimed as added" ;; *) fail "crontab failure hidden: ${body:0:200}" ;; esac
+
+# ── Alerts ────────────────────────────────────────────────────────────────────
+echo "Alerts"
+body=$(post -d action=alert_test)
+sleep 1
+case "$body" in *success*) pass "the test alert reports success" ;; *) fail "alert_test: ${body:0:200}" ;; esac
+grep -q "working" /tmp/ntfy/received.txt 2>/dev/null \
+    && pass "and the ntfy endpoint actually received it" \
+    || fail "nothing arrived at the ntfy endpoint"
+
+# The periodic check runs from cron as the SSH user, not the web server.
+out=$(runuser -u "$SSH_USER" -- php "$APP/scripts/alert-check.php" 2>&1)
+case "$out" in *"Nothing delivered"*|*"Alerts delivered"*) pass "alert-check.php runs as the SSH user: ${out%%$'\n'*}" ;;
+               *) fail "alert-check.php as SSH user: ${out:0:200}" ;; esac
+
+echo ""
+echo "$PASS passed, $FAIL failed."
+[ "$FAIL" -eq 0 ] || { echo "--- server log ---"; tail -30 /tmp/gumcp-server.log; }
+exit $([ "$FAIL" -eq 0 ] && echo 0 || echo 1)
