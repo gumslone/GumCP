@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [2.10.0] — 2026-12-12
 
 ### Added — dashboard widgets
 Dashboard tiles can now show data from three sources:
