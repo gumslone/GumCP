@@ -77,6 +77,14 @@ function gumcp_epaper_normalize(array $in) {
     $id = (string)($in['id'] ?? '');
     if (!gumcp_epaper_id_valid($id)) $id = bin2hex(random_bytes(6));
 
+    // Language for day/month names when rendering on the Pi.
+    $lang = preg_match('/^[a-z]{2}$/', (string)($in['lang'] ?? '')) ? (string)$in['lang'] : 'en';
+    // Optional script run after each scheduled render, to push the image.
+    $push = trim((string)($in['push'] ?? ''));
+    if ($push !== '' && !preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.(sh|py)$/', $push)) {
+        return 'Pick a saved .sh or .py script to push the image';
+    }
+
     return [
         'id'       => $id,
         'name'     => function_exists('mb_substr') ? mb_substr($name, 0, 60, 'UTF-8') : substr($name, 0, 60),
@@ -85,6 +93,8 @@ function gumcp_epaper_normalize(array $in) {
         'palette'  => $palette,
         'rotate'   => $rotate,
         'elements' => array_values($elements),
+        'lang'     => $lang,
+        'push'     => $push,
         'updated'  => time(),
     ];
 }
@@ -103,6 +113,13 @@ function gumcp_epaper_decode(string $b64, string $kind) {
 }
 
 /** Rendered files that exist for a layout, as name => [size, mtime]. */
+function gumcp_epaper_find(string $id) {
+    foreach (gumcp_epaper_layouts() as $l) {
+        if (($l['id'] ?? '') === $id) return $l;
+    }
+    return null;
+}
+
 function gumcp_epaper_outputs(string $id): array {
     $out = [];
     if (!gumcp_epaper_id_valid($id)) return $out;

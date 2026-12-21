@@ -17,7 +17,7 @@ $active_page       = isset($active_page) ? (string)$active_page : '';
 $show_menu_reorder = !empty($show_menu_reorder);
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<?php echo htmlspecialchars(function_exists('gumcp_current_lang') ? gumcp_current_lang() : 'en', ENT_QUOTES, 'UTF-8'); ?>">
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">

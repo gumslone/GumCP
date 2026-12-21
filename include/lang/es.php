@@ -308,4 +308,22 @@ return [
     'epaper.too_big' => 'Imagen demasiado grande: elija una de menos de 5 MB.',
     'epaper.size_note' => 'Las imágenes se reducen al añadirlas para que el diseño ocupe poco.',
     'nav.epaper' => 'E-Paper',
+
+    // E-paper: rendering on the Pi
+    'epaper.onpi' => 'Actualizar en la Pi',
+    'epaper.onpi_hint' => 'La Pi puede volver a generar este diseño periódicamente con datos actuales y ejecutar un script que lo envíe al panel, sin navegador.',
+    'epaper.push' => 'Después ejecutar el script de envío',
+    'epaper.push_hint' => 'Recibe el id del diseño como argumento. Parta del ejemplo epaper-push.py del editor de scripts.',
+    'epaper.render_now' => 'Generar ahora en la Pi',
+    'epaper.schedule' => 'Programar',
+    'epaper.every5' => 'Cada 5 minutos',
+    'epaper.every15' => 'Cada 15 minutos',
+    'epaper.hourly' => 'Cada hora',
+    'epaper.daily6' => 'Cada día a las 06:00',
+    'epaper.schedule_hint' => 'Las tareas programadas aparecen en Sistema → Cron, donde puede eliminarlas.',
+    'epaper.server_render' => 'Generado en la Pi:',
+    'epaper.no_push' => '— ninguno —',
+    'epaper.render_missing' => 'Generar en la Pi requiere:',
+    'epaper.scheduled' => 'Programado. La tarea aparece en Sistema → Cron.',
+    'epaper.rendered' => 'Generado en la Pi con datos actuales.',
 ];

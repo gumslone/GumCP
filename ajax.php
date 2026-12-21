@@ -422,6 +422,7 @@ switch ($action) {
             'install_ssh2'       => 'sudo apt-get install -y php-ssh2 && sudo systemctl restart apache2',
             'install_sqlite3'    => 'sudo apt-get install -y php-sqlite3 && sudo systemctl restart apache2',
             'install_curl'       => 'sudo apt-get install -y php-curl && sudo systemctl restart apache2',
+            'install_gd'         => 'sudo apt-get install -y php-gd fonts-dejavu-core && sudo systemctl restart apache2',
             'install_raspi_gpio' => 'sudo apt-get install -y raspi-gpio',
             'start_ssh'          => 'sudo systemctl enable ssh && sudo systemctl start ssh',
             'start_apache'       => 'sudo systemctl enable apache2 && sudo systemctl start apache2',
@@ -921,7 +922,13 @@ switch ($action) {
         require_once(__DIR__ . '/include/epaper.php');
         $layouts = gumcp_epaper_layouts();
         foreach ($layouts as $i => $l) $layouts[$i]['outputs'] = gumcp_epaper_outputs($l['id']);
-        $out = ok('ok', ['layouts' => $layouts, 'dir' => gumcp_epaper_dir()]);
+        require_once(__DIR__ . '/include/epaper_render.php');
+        $out = ok('ok', ['layouts' => $layouts, 'dir' => gumcp_epaper_dir(),
+                         'render_missing' => gumcp_epaper_render_problems(),
+                         'render_script' => __DIR__ . '/scripts/epaper-render.php',
+                         'scripts' => array_values(array_filter(
+                             array_map('basename', glob(gumcp_scripts_dir() . '/*.{sh,py}', GLOB_BRACE) ?: []),
+                             'gumcp_script_name_valid'))]);
         break;
 
     case 'epaper_save':
@@ -971,18 +978,34 @@ switch ($action) {
             $write[$id . $suffix] = $bin;
         }
         if (!isset($write[$id . '.png'])) { $out = err('No image was sent'); break; }
+        require_once(__DIR__ . '/include/epaper_render.php');
+        $files = [];
+        foreach ($write as $name => $bin) $files[substr($name, strlen($id))] = $bin;
+        $werr = gumcp_epaper_write_outputs($id, $files);
+        if ($werr !== '') { $out = err($werr); break; }
         $dir = gumcp_epaper_dir();
-        if (!is_dir($dir) && !@mkdir($dir, 0755, true)) { $out = err('Could not create ' . $dir); break; }
-        foreach (array_keys(gumcp_epaper_outputs($id)) as $f) @unlink($dir . '/' . $f);
-        foreach ($write as $name => $bin) {
-            $p = $dir . '/' . $name;
-            if (is_link($p) || @file_put_contents($p, $bin, LOCK_EX) === false) {
-                $out = err('Could not write ' . $p);
-                break 2;
-            }
-            @chmod($p, 0644);   // a push script runs as the SSH user and must read it
-        }
         $out = ok('Image saved', ['outputs' => gumcp_epaper_outputs($id), 'dir' => $dir]);
+        break;
+
+    // Render a saved layout on the Pi itself, with fresh data — what the
+    // scheduled job does — and store the result. Also creates the output
+    // files, world-writable, so the cron job (running as the SSH user) can
+    // overwrite them later.
+    case 'epaper_render':
+        require_once(__DIR__ . '/include/epaper_render.php');
+        require_once(__DIR__ . '/include/widgets.php');
+        $missing = gumcp_epaper_render_problems();
+        if ($missing) { $out = err('Rendering on the Pi needs: ' . implode(', ', $missing) . ' (System Check can install them)'); break; }
+        $l = gumcp_epaper_find((string)($_POST['id'] ?? ''));
+        if ($l === null) { $out = err('Save the layout first'); break; }
+        $files = gumcp_epaper_render($l, function ($wid) {
+            $w = gumcp_widget_find((string)$wid);
+            return $w === null ? null : gumcp_widget_collect($w, 'ssh_run');
+        });
+        $werr = gumcp_epaper_write_outputs($l['id'], $files);
+        if ($werr !== '') { $out = err($werr); break; }
+        $out = ok('Rendered on the Pi', ['outputs' => gumcp_epaper_outputs($l['id']), 'dir' => gumcp_epaper_dir(),
+                                         'preview' => 'data:image/png;base64,' . base64_encode($files['.png'])]);
         break;
 
     // ── Dashboard widgets ─────────────────────────────────────────────────────

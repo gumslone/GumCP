@@ -592,6 +592,48 @@ else
     echo "  - node not installed, skipping e-paper renderer checks"
 fi
 
+# ── E-paper rendering on the Pi ───────────────────────────────────────────────
+# The PHP renderer (cron) and the editor (browser) must agree, or a scheduled
+# refresh shows something other than what was designed.
+echo "E-paper server renderer"
+if php -r 'exit(function_exists("imagecreatetruecolor") ? 0 : 1);' 2>/dev/null; then
+    out=$(php -r "
+        require '$ROOT/include/epaper_render.php';
+        \$r = '';
+        \$pal = gumcp_epaper_palette('bwr');
+        \$r .= \$pal[gumcp_epaper_nearest(120,120,120,\$pal)][3] === 'black' ? 'a' : '-';
+        \$r .= \$pal[gumcp_epaper_nearest(200,30,30,\$pal)][3] === 'red' ? 'b' : '-';
+        \$im = imagecreatetruecolor(3, 2);
+        foreach ([[0,0,[0,0,0]],[1,0,[255,255,255]],[2,0,[250,10,10]],[0,1,[255,255,255]],[1,1,[10,10,10]],[2,1,[255,0,0]]] as \$p)
+            imagesetpixel(\$im, \$p[0], \$p[1], imagecolorallocate(\$im, \$p[2][0], \$p[2][1], \$p[2][2]));
+        gumcp_epaper_quantize(\$im, \$pal);
+        \$bmp = gumcp_epaper_bmp1(\$im, function (\$R,\$G,\$B) { return !(\$R<128 && \$G<128 && \$B<128); });
+        echo \$r, ' ', bin2hex(\$bmp);
+    " 2>/dev/null)
+    js=$(command -v node >/dev/null 2>&1 && node -e '
+        const E = require(process.argv[1]);
+        const d = new Uint8ClampedArray([0,0,0,255, 255,255,255,255, 250,10,10,255, 255,255,255,255, 10,10,10,255, 255,0,0,255]);
+        E.quantize(d, E.PALETTES.bwr);
+        console.log(Buffer.from(E.bmp1(d, 3, 2, (R,G,B) => !(R<128 && G<128 && B<128))).toString("hex"));
+    ' "$ROOT/static/js/epaper.js" 2>/dev/null)
+    case "$out" in "ab "*) pass "PHP palette mapping matches the editor's" ;; *) fail "PHP palette mapping (got '${out%% *}')" ;; esac
+    if [ -n "$js" ]; then
+        [ "${out#ab }" = "$js" ] && pass "PHP and JavaScript write byte-identical BMPs" \
+                                 || fail "the PHP and JavaScript BMP encoders differ"
+    fi
+    out=$(php -r "
+        require '$ROOT/include/epaper_render.php';
+        echo gumcp_epaper_format_date('YYYY-MM-DD HH:mm ddd MMM', mktime(3, 4, 0, 1, 2, 2026));
+    " 2>/dev/null)
+    [ "$out" = "2026-01-02 03:04 Fri Jan" ] && pass "server date format matches the editor's tokens" \
+                                            || fail "server date format (got '$out')"
+    head -12 "$ROOT/scripts/epaper-render.php" | grep -q "PHP_SAPI !== 'cli'" \
+        && pass "epaper-render.php refuses to run over HTTP" \
+        || fail "epaper-render.php can be triggered by URL"
+else
+    echo "  - php-gd not installed, skipping server renderer checks"
+fi
+
 # ── Upgrade safety ────────────────────────────────────────────────────────────
 # include/config.php is user-owned and never overwritten, so any setting added to
 # config.example.php MUST also have a fallback in config.defaults.php — otherwise

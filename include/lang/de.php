@@ -308,4 +308,22 @@ return [
     'epaper.too_big' => 'Bild zu groß — bitte eines unter 5 MB wählen.',
     'epaper.size_note' => 'Bilder werden beim Hinzufügen verkleinert, damit das Layout klein bleibt.',
     'nav.epaper' => 'E-Paper',
+
+    // E-paper: rendering on the Pi
+    'epaper.onpi' => 'Auf dem Pi aktualisieren',
+    'epaper.onpi_hint' => 'Der Pi kann dieses Layout zeitgesteuert mit aktuellen Daten neu rendern und ein Skript ausführen, das es auf das Panel überträgt — ohne Browser.',
+    'epaper.push' => 'Danach Übertragungsskript ausführen',
+    'epaper.push_hint' => 'Erhält die Layout-ID als Argument. Als Vorlage dient das Beispiel epaper-push.py im Skript-Editor.',
+    'epaper.render_now' => 'Jetzt auf dem Pi rendern',
+    'epaper.schedule' => 'Planen',
+    'epaper.every5' => 'Alle 5 Minuten',
+    'epaper.every15' => 'Alle 15 Minuten',
+    'epaper.hourly' => 'Jede Stunde',
+    'epaper.daily6' => 'Täglich um 06:00',
+    'epaper.schedule_hint' => 'Geplante Aufträge erscheinen unter System → Cron und lassen sich dort entfernen.',
+    'epaper.server_render' => 'Auf dem Pi gerendert:',
+    'epaper.no_push' => '— keins —',
+    'epaper.render_missing' => 'Rendern auf dem Pi benötigt:',
+    'epaper.scheduled' => 'Geplant. Der Auftrag steht unter System → Cron.',
+    'epaper.rendered' => 'Auf dem Pi mit aktuellen Daten gerendert.',
 ];

@@ -25,6 +25,17 @@ result as an image ready to push to the panel.
 - Drag from the palette, move and resize with mouse, touch or pen; snap to grid,
   arrow keys nudge, Delete removes. Layouts are kept in
   `user_scripts/.epaper.json` and included in backups. Translated (de, uk, es, fr).
+- **Scheduled refresh on the Pi.** *Render on the Pi now* and *Schedule* (every
+  5/15/60 minutes or daily) re-render a layout on the Pi with fresh data —
+  clock, system values, dashboard widgets — through `scripts/epaper-render.php`,
+  then run the layout's optional push script with the layout id. No browser
+  needed. The server renderer (PHP + GD) follows the editor's rules exactly:
+  same palette mapping, dithering, text placement and wrapping, and the editor
+  now draws text with the Pi's own font files, so both produce the same layout
+  and byte-identical BMP encoding. Needs `php-gd` and `fonts-dejavu-core`;
+  System Check reports them and installs them with one click.
+- Clocks rendered on the Pi use the system timezone when php.ini sets none
+  (the Raspberry Pi OS default), instead of UTC.
 ## [2.10.2] — 2026-12-12
 
 ### Fixed — accessibility

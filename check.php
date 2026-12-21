@@ -6,6 +6,11 @@ require_once('./include/init.php');
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+function gumcp_check_epaper_ready(): array {
+    require_once(__DIR__ . '/include/epaper_render.php');
+    return gumcp_epaper_render_problems();
+}
+
 function gumcp_check_totp_on(): bool {
     require_once(__DIR__ . '/include/totp.php');
     return gumcp_totp_enabled();
@@ -143,6 +148,14 @@ $sections['PHP'] = [
         'php-curl extension',
         extension_loaded('curl') ? 'loaded' : 'missing (optional)',
         'install_curl'
+    ),
+    chk(
+        gumcp_check_epaper_ready() === [],
+        'E-paper rendering on the Pi',
+        gumcp_check_epaper_ready() === []
+            ? 'php-gd and fonts available — layouts can be re-rendered on a schedule'
+            : 'missing: ' . implode(', ', gumcp_check_epaper_ready()) . ' (optional — needed only for scheduled e-paper images)',
+        'install_gd'
     ),
 ];
 

@@ -13,13 +13,16 @@ One-time setup on the Pi (SPI on, Waveshare library installed):
   git clone https://github.com/waveshare/e-Paper ~/e-Paper
   sudo pip3 install ~/e-Paper/RaspberryPi_JetsonNano/python
 
-Pair with cron (System -> Cron) to refresh the panel on a schedule.
+To refresh the panel on a schedule, pick this script as the layout's push
+script in the designer and use its Schedule button.
 """
 import importlib
 import os
 import sys
 
-LAYOUT_ID = "put-the-layout-id-here"     # from the designer
+# The layout id is passed by scripts/epaper-render.php when the designer's
+# schedule runs this as the layout's push script; set it here to run by hand.
+LAYOUT_ID = sys.argv[1] if len(sys.argv) > 1 else "put-the-layout-id-here"
 DRIVER = "epd2in9_V2"                    # your panel's module in waveshare_epd
 THREE_COLOUR = False                     # True for black/white/red or yellow panels
 

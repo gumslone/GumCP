@@ -450,6 +450,18 @@ case "$body" in *"not valid"*) pass "a file that is not really a PNG is refused"
 body=$(wpost -d action=epaper_store -d id="../include" --data-urlencode "file_png=$PNG")
 case "$body" in *error*) pass "a crafted layout id cannot choose the file path" ;; *) fail "id validation: ${body:0:120}" ;; esac
 
+body=$(wpost -d action=epaper_render -d id="$eid")
+case "$body" in
+    *"Rendered on the Pi"*) [ -f "$TDIR/app/user_scripts/epaper/$eid-black.bmp" ] \
+                                && pass "the layout renders on the server with fresh data" \
+                                || fail "server render wrote no files" ;;
+    *"needs:"*)             echo "  - php-gd or fonts missing here, skipping server render" ;;
+    *)                      fail "epaper_render: ${body:0:160}" ;;
+esac
+[ "$(code -b "$JAR" "$BASE/epaper-font.php?f=sans")" != "404" ] || echo "  - no font files here"
+[ "$(code "$BASE/epaper-font.php?f=sans")" = "302" ] && pass "the font endpoint needs a login" || fail "epaper-font.php served anonymously"
+[ "$(code -b "$JAR" "$BASE/epaper-font.php?f=../../etc/passwd")" = "404" ] && pass "the font endpoint serves only its own fonts" || fail "epaper-font.php accepted an unknown font"
+
 body=$(wpost -d action=epaper_delete -d id="$eid")
 case "$body" in *success*) [ ! -e "$TDIR/app/user_scripts/epaper/$eid.png" ] && pass "deleting a layout removes its images" || fail "images left behind" ;;
                 *) fail "epaper_delete: ${body:0:120}" ;; esac

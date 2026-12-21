@@ -308,4 +308,22 @@ return [
     'epaper.too_big' => 'Image trop grande — choisissez-en une de moins de 5 Mo.',
     'epaper.size_note' => 'Les images sont réduites à l\'ajout pour garder la mise en page légère.',
     'nav.epaper' => 'E-Paper',
+
+    // E-paper: rendering on the Pi
+    'epaper.onpi' => 'Actualiser sur le Pi',
+    'epaper.onpi_hint' => 'Le Pi peut régénérer cette mise en page selon un planning avec des données à jour et lancer un script qui l\'envoie à l\'écran — sans navigateur.',
+    'epaper.push' => 'Puis lancer le script d\'envoi',
+    'epaper.push_hint' => 'Reçoit l\'identifiant de la mise en page en argument. Partez de l\'exemple epaper-push.py de l\'éditeur de scripts.',
+    'epaper.render_now' => 'Générer maintenant sur le Pi',
+    'epaper.schedule' => 'Planifier',
+    'epaper.every5' => 'Toutes les 5 minutes',
+    'epaper.every15' => 'Toutes les 15 minutes',
+    'epaper.hourly' => 'Toutes les heures',
+    'epaper.daily6' => 'Chaque jour à 06:00',
+    'epaper.schedule_hint' => 'Les tâches planifiées apparaissent dans Système → Cron, où vous pouvez les supprimer.',
+    'epaper.server_render' => 'Généré sur le Pi :',
+    'epaper.no_push' => '— aucun —',
+    'epaper.render_missing' => 'La génération sur le Pi nécessite :',
+    'epaper.scheduled' => 'Planifié. La tâche figure dans Système → Cron.',
+    'epaper.rendered' => 'Généré sur le Pi avec des données à jour.',
 ];

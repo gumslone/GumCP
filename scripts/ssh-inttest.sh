@@ -147,6 +147,40 @@ body=$(post -d action=cron_add -d 'schedule=* * * * *' --data-urlencode 'command
 chmod 2755 /usr/bin/crontab 2>/dev/null
 case "$body" in *error*) pass "a crontab failure is reported, not claimed as added" ;; *) fail "crontab failure hidden: ${body:0:200}" ;; esac
 
+# ── E-paper: scheduled rendering as the SSH user ──────────────────────────────
+# The web server owns user_scripts/epaper/, but the cron job runs as the SSH
+# user. This proves the scheduled path actually works across that boundary.
+echo "E-paper on the Pi"
+EL='[{"id":"a","type":"rect","x":0,"y":0,"w":296,"h":40,"fill":true,"color":"black"},
+     {"id":"b","type":"clock","x":6,"y":4,"w":200,"h":34,"format":"HH:mm","size":28,"font":"sans","bold":true,"align":"left","color":"white"},
+     {"id":"c","type":"value","x":6,"y":48,"w":140,"h":70,"source":"stat:disk","label":"Disk","size":30,"font":"sans","bold":true,"align":"left","color":"red"},
+     {"id":"d","type":"value","x":150,"y":48,"w":140,"h":70,"source":"widget:'"$wid"'","label":"Fan","size":30,"font":"sans","bold":false,"align":"left","color":"black"}]'
+eid=$(post -d action=epaper_save -d name=Pi -d width=296 -d height=128 -d palette=bwr -d rotate=90 --data-urlencode "elements=$EL" \
+      | grep -o '"id":"[a-z0-9]*"' | head -1 | sed 's/.*:"//; s/"//')
+body=$(post -d action=epaper_render -d id="$eid")
+case "$body" in *"Rendered on the Pi"*) pass "the web server renders a layout with php-gd" ;; *) fail "epaper_render: ${body:0:200}" ;; esac
+f="$APP/user_scripts/epaper/$eid"
+dims=$(php -r '$h = file_get_contents($argv[1], false, null, 18, 8); $u = unpack("Vw/Vh", $h); echo $u["w"], "x", $u["h"];' "$f-black.bmp")
+[ "$dims" = "128x296" ] && pass "3-colour layers written, rotated 90° (128×296)" || fail "BMP dimensions: $dims"
+
+# A push script that records what it was given.
+post -d action=script_save -d name=push.sh --data-urlencode 'content=echo "pushed $1" > /tmp/gumcp-pushed.txt' >/dev/null
+post -d action=epaper_save -d id="$eid" -d name=Pi -d width=296 -d height=128 -d palette=bwr -d rotate=90 \
+     -d push=push.sh --data-urlencode "elements=$EL" >/dev/null
+before=$(md5sum "$f.png" | cut -d' ' -f1)
+sleep 61                                   # the clock must change for the image to change
+out=$(runuser -u "$SSH_USER" -- php "$APP/scripts/epaper-render.php" "$eid" 2>&1); rc=$?
+after=$(md5sum "$f.png" | cut -d' ' -f1)
+[ "$rc" = "0" ] && pass "the cron job (as the SSH user) re-renders: ${out%%$'\n'*}" || fail "epaper-render.php as SSH user (exit $rc): $out"
+[ "$before" != "$after" ] && pass "and really overwrote the web server's file with a fresh image" || fail "the image was not updated"
+grep -q "pushed $eid" /tmp/gumcp-pushed.txt 2>/dev/null \
+    && pass "then ran the push script with the layout id" \
+    || fail "push script did not run with the layout id"
+
+body=$(post -d action=cron_add -d 'schedule=*/15 * * * *' --data-urlencode "command=php '$APP/scripts/epaper-render.php' $eid >/dev/null 2>&1")
+tab=$(runuser -u "$SSH_USER" -- crontab -l 2>/dev/null)
+case "$tab" in *"epaper-render.php' $eid"*) pass "the schedule lands in the SSH user's crontab" ;; *) fail "schedule not in crontab: ${body:0:120}" ;; esac
+
 # ── Alerts ────────────────────────────────────────────────────────────────────
 echo "Alerts"
 body=$(post -d action=alert_test)

@@ -148,9 +148,11 @@ if (typeof document === 'undefined' || !document.getElementById('ep-canvas')) re
 var T = root.EP_T || {};
 var $ = root.jQuery;
 var GRID = 4;
-var FONTS = { sans: 'DejaVu Sans, Helvetica, Arial, sans-serif',
-              serif: 'DejaVu Serif, Georgia, Times New Roman, serif',
-              mono: 'DejaVu Sans Mono, Menlo, Consolas, monospace' };
+// GumcpSans etc. are the Pi's own font files (epaper-font.php), so text in
+// the editor measures and wraps exactly as when the Pi renders the layout.
+var FONTS = { sans: 'GumcpSans, DejaVu Sans, Helvetica, Arial, sans-serif',
+              serif: 'GumcpSerif, DejaVu Serif, Georgia, Times New Roman, serif',
+              mono: 'GumcpMono, DejaVu Sans Mono, Menlo, Consolas, monospace' };
 var STATS = ['temp', 'cpu', 'mem', 'disk', 'load', 'uptime'];
 
 var layouts = [], layout = null, selected = null, dirty = false, scale = 1;
@@ -275,11 +277,13 @@ function wrapLines(c, text, maxW) {
 function drawText(c, e, text, size, y0) {
     c.font = font(e, size);
     c.fillStyle = colorOf(e.color);
-    c.textBaseline = 'top';
+    // Alphabetic baseline at 0.8 em below the box top: the server renderer
+    // (GD) places text by its baseline, so both use the same rule.
+    c.textBaseline = 'alphabetic';
     c.textAlign = e.align === 'center' ? 'center' : (e.align === 'right' ? 'right' : 'left');
     var x = e.align === 'center' ? e.x + e.w / 2 : (e.align === 'right' ? e.x + e.w : e.x);
     var lh = size * 1.18, y = y0;
-    wrapLines(c, text, e.w).forEach(function (ln) { c.fillText(ln, x, y); y += lh; });
+    wrapLines(c, text, e.w).forEach(function (ln) { c.fillText(ln, x, Math.round(y + size * 0.80)); y += lh; });
 }
 
 function drawElement(c, e) {
@@ -571,6 +575,8 @@ function loadLayoutIntoForm() {
     var key = layout.width + 'x' + layout.height;
     $('#ep-preset').val($('#ep-preset option[value="' + key + '"]').length ? key : 'custom');
     $('#ep-delete-btn').toggle(!!layout.id);
+    $('#ep-push').val(layout.push || '');
+    $('#ep-server-preview').hide();
     fillColorOptions();
     buildDownloadMenu();
     showOutputs(layout.outputs, null);
@@ -604,6 +610,47 @@ function refreshLayoutSelect(selectId) {
     layouts.forEach(function (l) { $('<option></option>').attr('value', l.id).text(l.name).appendTo($s); });
     if (!layout.id) $('<option value=""></option>').text(layout.name + ' *').appendTo($s);
     $s.val(selectId || layout.id || '');
+}
+
+/* ── Rendering on the Pi and scheduling ── */
+
+var renderScript = '', pushScripts = [];
+
+function fillPushOptions() {
+    var $p = $('#ep-push').empty();
+    $('<option value=""></option>').text(T.none || '— none —').appendTo($p);
+    pushScripts.forEach(function (n) { $('<option></option>').attr('value', n).text(n).appendTo($p); });
+}
+
+function renderOnPi() {
+    var d = $.Deferred();
+    saveLayout().done(function (r) {
+        if (!r || r.type !== 'success') { d.reject(); return; }
+        post({ action: 'epaper_render', id: layout.id }).done(function (r2) {
+            if (!r2 || r2.type !== 'success') { status((r2 && r2.message) || 'Failed', true); d.reject(); return; }
+            layout.outputs = r2.outputs;
+            layouts.forEach(function (l) { if (l.id === layout.id) l.outputs = r2.outputs; });
+            showOutputs(r2.outputs, r2.dir);
+            $('#ep-server-preview').show().find('img').attr('src', r2.preview);
+            status(T.rendered || 'Rendered on the Pi.');
+            d.resolve();
+        }).fail(function () { status('Request failed', true); d.reject(); });
+    }).fail(function () { d.reject(); });
+    return d.promise();
+}
+
+function scheduleOnPi() {
+    var $b = $('#ep-schedule-btn').prop('disabled', true);
+    // Render once first: that creates the output files with permissions the
+    // cron job (running as the SSH user) can overwrite.
+    renderOnPi().done(function () {
+        var cmd = "php '" + renderScript + "' " + layout.id + ' >/dev/null 2>&1';
+        post({ action: 'cron_add', schedule: $('#ep-schedule').val(), command: cmd }).done(function (r) {
+            if (!r || r.type !== 'success') { status((r && r.message) || 'Failed', true); return; }
+            status(T.scheduled || 'Scheduled.');
+        }).fail(function () { status('Request failed', true); })
+          .always(function () { $b.prop('disabled', false); });
+    }).fail(function () { $b.prop('disabled', false); });
 }
 
 function confirmDiscard() {
@@ -698,7 +745,8 @@ var epDir = '';
 function saveLayout() {
     var data = { action: 'epaper_save', id: layout.id, name: layout.name || T.untitled || 'Untitled',
                  width: layout.width, height: layout.height, palette: layout.palette,
-                 rotate: layout.rotate || 0, elements: JSON.stringify(layout.elements) };
+                 rotate: layout.rotate || 0, elements: JSON.stringify(layout.elements),
+                 lang: (document.documentElement.lang || 'en').slice(0, 2), push: layout.push || '' };
     var $b = $('#ep-save-btn').prop('disabled', true);
     return post(data).done(function (r) {
         if (!r || r.type !== 'success') { status((r && r.message) || 'Failed', true); return; }
@@ -803,6 +851,12 @@ $(function () {
         fetchData(true).always(function () { $b.prop('disabled', false); });
     });
     $('#ep-save-btn').on('click', saveLayout);
+    $('#ep-push').on('change', function () { layout.push = $(this).val(); setDirty(); });
+    $('#ep-render-btn').on('click', function () {
+        var $b = $(this).prop('disabled', true);
+        renderOnPi().always(function () { $b.prop('disabled', false); });
+    });
+    $('#ep-schedule-btn').on('click', scheduleOnPi);
     $('#ep-store-btn').on('click', storeImage);
 
     $('#ep-new-btn').on('click', function () {
@@ -828,6 +882,14 @@ $(function () {
         loadLayoutIntoForm();
     });
 
+    if (document.fonts && document.fonts.load) {
+        var loads = [];
+        ['GumcpSans', 'GumcpSerif', 'GumcpMono'].forEach(function (f) {
+            loads.push(document.fonts.load('16px ' + f), document.fonts.load('bold 16px ' + f));
+        });
+        Promise.all(loads.map(function (p) { return p.catch(function () {}); })).then(function () { if (layout) render(); });
+    }
+
     // Clocks tick on screen; once a minute is enough for HH:mm.
     setInterval(function () {
         if (layout.elements.some(function (e) { return e.type === 'clock'; })) render();
@@ -835,13 +897,22 @@ $(function () {
 
     $.when(
         post({ action: 'epaper_list' }).done(function (r) {
-            if (r && r.type === 'success') { layouts = r.layouts || []; epDir = r.dir || ''; }
+            if (r && r.type === 'success') {
+                layouts = r.layouts || []; epDir = r.dir || '';
+                renderScript = r.render_script || ''; pushScripts = r.scripts || [];
+                var missing = r.render_missing || [];
+                if (missing.length) {
+                    $('#ep-render-missing').show().text((T.missing || 'Rendering on the Pi needs:') + ' ' + missing.join(', '));
+                    $('#ep-render-controls').hide();
+                }
+            }
         }),
         post({ action: 'widget_list', gumcp_background: 1 }).done(function (r) {
             if (r && r.type === 'success') dashWidgets = r.widgets || [];
         })
     ).always(function () {
         fillSourceOptions();
+        fillPushOptions();
         if (layouts.length) layout = JSON.parse(JSON.stringify(layouts[0]));
         refreshLayoutSelect(layout.id);
         loadLayoutIntoForm();

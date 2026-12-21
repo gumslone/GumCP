@@ -13,6 +13,12 @@ function ep_t(string $key, string $default): string {
 }
 ?>
 <style>
+    @font-face { font-family: 'GumcpSans';  src: url('./epaper-font.php?f=sans') format('truetype'); font-weight: normal; }
+    @font-face { font-family: 'GumcpSans';  src: url('./epaper-font.php?f=sans-bold') format('truetype'); font-weight: bold; }
+    @font-face { font-family: 'GumcpSerif'; src: url('./epaper-font.php?f=serif') format('truetype'); font-weight: normal; }
+    @font-face { font-family: 'GumcpSerif'; src: url('./epaper-font.php?f=serif-bold') format('truetype'); font-weight: bold; }
+    @font-face { font-family: 'GumcpMono';  src: url('./epaper-font.php?f=mono') format('truetype'); font-weight: normal; }
+    @font-face { font-family: 'GumcpMono';  src: url('./epaper-font.php?f=mono-bold') format('truetype'); font-weight: bold; }
     #ep-stage-wrap { background: #e9e9e9; padding: 16px; border-radius: 4px; overflow: auto; text-align: center; }
     #ep-stage { position: relative; display: inline-block; box-shadow: 0 1px 6px rgba(0,0,0,.25); touch-action: none; }
     #ep-canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; background: #fff; }
@@ -160,6 +166,37 @@ function ep_t(string $key, string $default): string {
             <span id="ep-status" class="text-muted" style="margin-left:8px"></span>
         </div>
         <div id="ep-outputs" class="small" style="margin-top:10px; display:none"></div>
+
+        <div class="panel panel-default" style="margin-top:14px">
+            <div class="panel-heading"><i class="fa fa-clock-o"></i> <?php echo ep_t('epaper.onpi', 'Refresh on the Pi'); ?></div>
+            <div class="panel-body">
+                <p class="small text-muted" style="margin-top:0"><?php echo ep_t('epaper.onpi_hint',
+                    'The Pi can re-render this layout on a schedule with fresh data, and run a script to push it to the panel — no browser needed.'); ?></p>
+                <div class="alert alert-warning small" id="ep-render-missing" style="display:none; margin-bottom:10px"></div>
+                <div id="ep-render-controls">
+                    <div class="form-group">
+                        <label class="small" for="ep-push"><?php echo ep_t('epaper.push', 'Then run push script'); ?></label>
+                        <select class="form-control input-sm" id="ep-push"></select>
+                        <small class="help-block" style="margin-bottom:0"><?php echo ep_t('epaper.push_hint', 'Gets the layout id as its argument. Start from the epaper-push.py example in the Script Editor.'); ?></small>
+                    </div>
+                    <div class="form-inline">
+                        <button type="button" class="btn btn-default btn-sm" id="ep-render-btn"><i class="fa fa-cogs"></i> <?php echo ep_t('epaper.render_now', 'Render on the Pi now'); ?></button>
+                        <select class="form-control input-sm" id="ep-schedule" aria-label="<?php echo ep_t('epaper.schedule', 'Schedule'); ?>">
+                            <option value="*/5 * * * *"><?php echo ep_t('epaper.every5', 'Every 5 minutes'); ?></option>
+                            <option value="*/15 * * * *" selected><?php echo ep_t('epaper.every15', 'Every 15 minutes'); ?></option>
+                            <option value="0 * * * *"><?php echo ep_t('epaper.hourly', 'Every hour'); ?></option>
+                            <option value="0 6 * * *"><?php echo ep_t('epaper.daily6', 'Every day at 06:00'); ?></option>
+                        </select>
+                        <button type="button" class="btn btn-primary btn-sm" id="ep-schedule-btn"><i class="fa fa-calendar-plus-o"></i> <?php echo ep_t('epaper.schedule', 'Schedule'); ?></button>
+                    </div>
+                    <p class="small text-muted" style="margin:8px 0 0"><?php echo ep_t('epaper.schedule_hint', 'Scheduled jobs appear under System → Cron, where you can remove them.'); ?></p>
+                    <div id="ep-server-preview" style="display:none; margin-top:10px">
+                        <p class="small" style="margin-bottom:4px"><strong><?php echo ep_t('epaper.server_render', 'Rendered on the Pi:'); ?></strong></p>
+                        <img alt="" style="max-width:100%; border:1px solid #ccc; image-rendering:pixelated">
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Properties of the selected widget -->
@@ -324,6 +361,10 @@ function ep_t(string $key, string $default): string {
         'dl_color'     => t('epaper.dl_color', 'BMP — colour layer'),
         'too_big'      => t('epaper.too_big', 'Image too large — pick one under 5 MB.'),
         'size_note'    => t('epaper.size_note', 'Images are scaled down when added, to keep the layout small.'),
+        'none'         => t('epaper.no_push', '— none —'),
+        'missing'      => t('epaper.render_missing', 'Rendering on the Pi needs:'),
+        'scheduled'    => t('epaper.scheduled', 'Scheduled. The job is listed under System → Cron.'),
+        'rendered'     => t('epaper.rendered', 'Rendered on the Pi with fresh data.'),
     ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
 </script>
 <script src="./static/js/epaper.js?v=<?php echo gumcp_asset_version(); ?>"></script>

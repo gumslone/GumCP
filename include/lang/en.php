@@ -324,4 +324,22 @@ return [
     'epaper.too_big' => 'Image too large — pick one under 5 MB.',
     'epaper.size_note' => 'Images are scaled down when added, to keep the layout small.',
     'nav.epaper' => 'E-Paper',
+
+    // E-paper: rendering on the Pi
+    'epaper.onpi' => 'Refresh on the Pi',
+    'epaper.onpi_hint' => 'The Pi can re-render this layout on a schedule with fresh data, and run a script to push it to the panel — no browser needed.',
+    'epaper.push' => 'Then run push script',
+    'epaper.push_hint' => 'Gets the layout id as its argument. Start from the epaper-push.py example in the Script Editor.',
+    'epaper.render_now' => 'Render on the Pi now',
+    'epaper.schedule' => 'Schedule',
+    'epaper.every5' => 'Every 5 minutes',
+    'epaper.every15' => 'Every 15 minutes',
+    'epaper.hourly' => 'Every hour',
+    'epaper.daily6' => 'Every day at 06:00',
+    'epaper.schedule_hint' => 'Scheduled jobs appear under System → Cron, where you can remove them.',
+    'epaper.server_render' => 'Rendered on the Pi:',
+    'epaper.no_push' => '— none —',
+    'epaper.render_missing' => 'Rendering on the Pi needs:',
+    'epaper.scheduled' => 'Scheduled. The job is listed under System → Cron.',
+    'epaper.rendered' => 'Rendered on the Pi with fresh data.',
 ];
