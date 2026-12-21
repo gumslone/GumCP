@@ -17,6 +17,34 @@ const GUMCP_EPAPER_MAX_LAYOUTS = 20;
 const GUMCP_EPAPER_MAX_JSON    = 1048576;   // one layout, images included
 const GUMCP_EPAPER_MAX_IMAGE   = 4194304;   // one rendered file
 
+/**
+ * Waveshare panels the push script knows, from their official Python
+ * drivers: [label, width, height, palette, partial refresh].
+ *   frame  — partial refresh takes a whole frame; the controller redraws only
+ *            the pixels that changed
+ *   region — partial refresh takes an explicit window (epd2in7_V2)
+ *   ''     — full refresh only (colour panels)
+ */
+function gumcp_epaper_drivers(): array {
+    return [
+        'epd1in54_V2'  => ['1.54" V2',            200, 200, 'bw',  'frame'],
+        'epd2in13_V2'  => ['2.13" V2',            250, 122, 'bw',  'frame'],
+        'epd2in13_V3'  => ['2.13" V3',            250, 122, 'bw',  'frame'],
+        'epd2in13_V4'  => ['2.13" V4',            250, 122, 'bw',  'frame'],
+        'epd2in7_V2'   => ['2.7" V2',             264, 176, 'bw',  'region'],
+        'epd2in9_V2'   => ['2.9" V2',             296, 128, 'bw',  'frame'],
+        'epd4in2_V2'   => ['4.2" V2',             400, 300, 'bw',  'frame'],
+        'epd5in83_V2'  => ['5.83" V2',            648, 480, 'bw',  'frame'],
+        'epd7in5_V2'   => ['7.5" V2',             800, 480, 'bw',  'frame'],
+        'epd2in13b_V4' => ['2.13" B V4 (red)',    250, 122, 'bwr', ''],
+        'epd2in9b_V4'  => ['2.9" B V4 (red)',     296, 128, 'bwr', ''],
+        'epd4in2b_V2'  => ['4.2" B V2 (red)',     400, 300, 'bwr', ''],
+        'epd7in5b_V2'  => ['7.5" B V2 (red)',     800, 480, 'bwr', ''],
+        'epd5in65f'    => ['5.65" F (7 colours)', 600, 448, '7c',  ''],
+        'epd7in3f'     => ['7.3" F (7 colours)',  800, 480, '7c',  ''],
+    ];
+}
+
 function gumcp_epaper_palettes(): array {
     return ['bw', 'bwr', 'bwy', '7c'];
 }
@@ -79,6 +107,9 @@ function gumcp_epaper_normalize(array $in) {
 
     // Language for day/month names when rendering on the Pi.
     $lang = preg_match('/^[a-z]{2}$/', (string)($in['lang'] ?? '')) ? (string)$in['lang'] : 'en';
+    // The panel's Waveshare driver, used by the push script ('' = not listed).
+    $driver = (string)($in['driver'] ?? '');
+    if ($driver !== '' && !isset(gumcp_epaper_drivers()[$driver])) return 'Unknown panel driver';
     // Optional script run after each scheduled render, to push the image.
     $push = trim((string)($in['push'] ?? ''));
     if ($push !== '' && !preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.(sh|py)$/', $push)) {
@@ -95,6 +126,7 @@ function gumcp_epaper_normalize(array $in) {
         'elements' => array_values($elements),
         'lang'     => $lang,
         'push'     => $push,
+        'driver'   => $driver,
         'updated'  => time(),
     ];
 }

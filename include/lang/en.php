@@ -342,4 +342,20 @@ return [
     'epaper.render_missing' => 'Rendering on the Pi needs:',
     'epaper.scheduled' => 'Scheduled. The job is listed under System → Cron.',
     'epaper.rendered' => 'Rendered on the Pi with fresh data.',
+
+    // E-paper: partial refresh
+    'epaper.driver' => 'Panel (Waveshare driver)',
+    'epaper.driver_none' => 'Not listed / own push script',
+    'epaper.sup_frame' => 'Partial refresh: yes.',
+    'epaper.sup_region' => 'Partial refresh: yes (window).',
+    'epaper.sup_none' => 'Colour panel: full refresh only.',
+    'epaper.p_partial' => 'Partial refresh',
+    'epaper.p_partial_hint' => 'Updated on its own by a partial refresh — e.g. a clock every minute — while the rest of the display waits for the next full refresh.',
+    'epaper.refresh_kind' => 'Refresh',
+    'epaper.kind_full' => 'Full refresh',
+    'epaper.kind_partial' => 'Partial widgets only',
+    'epaper.every1' => 'Every minute',
+    'epaper.every2' => 'Every 2 minutes',
+    'epaper.partial_hint' => 'Typical setup: partial widgets every minute, plus a full refresh every hour to clear ghosting. A partial run that changes nothing pushes nothing.',
+    'epaper.no_partial' => 'Mark at least one widget for partial refresh first (Properties → Partial refresh).',
 ];

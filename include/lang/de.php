@@ -326,4 +326,20 @@ return [
     'epaper.render_missing' => 'Rendern auf dem Pi benötigt:',
     'epaper.scheduled' => 'Geplant. Der Auftrag steht unter System → Cron.',
     'epaper.rendered' => 'Auf dem Pi mit aktuellen Daten gerendert.',
+
+    // E-paper: partial refresh
+    'epaper.driver' => 'Panel (Waveshare-Treiber)',
+    'epaper.driver_none' => 'Nicht aufgeführt / eigenes Skript',
+    'epaper.sup_frame' => 'Teilaktualisierung: ja.',
+    'epaper.sup_region' => 'Teilaktualisierung: ja (Fenster).',
+    'epaper.sup_none' => 'Farbpanel: nur vollständige Aktualisierung.',
+    'epaper.p_partial' => 'Teilaktualisierung',
+    'epaper.p_partial_hint' => 'Wird per Teilaktualisierung einzeln erneuert — z. B. eine Uhr jede Minute —, der Rest wartet auf die nächste vollständige Aktualisierung.',
+    'epaper.refresh_kind' => 'Aktualisierung',
+    'epaper.kind_full' => 'Vollständig',
+    'epaper.kind_partial' => 'Nur Teil-Widgets',
+    'epaper.every1' => 'Jede Minute',
+    'epaper.every2' => 'Alle 2 Minuten',
+    'epaper.partial_hint' => 'Üblich: Teil-Widgets jede Minute und stündlich eine vollständige Aktualisierung gegen Geisterbilder. Ändert sich nichts, wird nichts übertragen.',
+    'epaper.no_partial' => 'Zuerst mindestens ein Widget für Teilaktualisierung markieren (Eigenschaften → Teilaktualisierung).',
 ];

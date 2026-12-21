@@ -326,4 +326,20 @@ return [
     'epaper.render_missing' => 'Generar en la Pi requiere:',
     'epaper.scheduled' => 'Programado. La tarea aparece en Sistema → Cron.',
     'epaper.rendered' => 'Generado en la Pi con datos actuales.',
+
+    // E-paper: partial refresh
+    'epaper.driver' => 'Panel (controlador Waveshare)',
+    'epaper.driver_none' => 'No aparece / script propio',
+    'epaper.sup_frame' => 'Actualización parcial: sí.',
+    'epaper.sup_region' => 'Actualización parcial: sí (ventana).',
+    'epaper.sup_none' => 'Panel de color: solo actualización completa.',
+    'epaper.p_partial' => 'Actualización parcial',
+    'epaper.p_partial_hint' => 'Se actualiza por separado con una actualización parcial —p. ej. un reloj cada minuto— y el resto espera a la siguiente actualización completa.',
+    'epaper.refresh_kind' => 'Actualización',
+    'epaper.kind_full' => 'Completa',
+    'epaper.kind_partial' => 'Solo widgets parciales',
+    'epaper.every1' => 'Cada minuto',
+    'epaper.every2' => 'Cada 2 minutos',
+    'epaper.partial_hint' => 'Lo habitual: widgets parciales cada minuto y una actualización completa cada hora para eliminar imágenes residuales. Si nada cambia, no se envía nada.',
+    'epaper.no_partial' => 'Primero marque al menos un widget para actualización parcial (Propiedades → Actualización parcial).',
 ];

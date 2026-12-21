@@ -326,4 +326,20 @@ return [
     'epaper.render_missing' => 'La génération sur le Pi nécessite :',
     'epaper.scheduled' => 'Planifié. La tâche figure dans Système → Cron.',
     'epaper.rendered' => 'Généré sur le Pi avec des données à jour.',
+
+    // E-paper: partial refresh
+    'epaper.driver' => 'Écran (pilote Waveshare)',
+    'epaper.driver_none' => 'Non listé / script personnel',
+    'epaper.sup_frame' => 'Rafraîchissement partiel : oui.',
+    'epaper.sup_region' => 'Rafraîchissement partiel : oui (fenêtre).',
+    'epaper.sup_none' => 'Écran couleur : rafraîchissement complet uniquement.',
+    'epaper.p_partial' => 'Rafraîchissement partiel',
+    'epaper.p_partial_hint' => 'Mis à jour seul par un rafraîchissement partiel — par ex. une horloge chaque minute — le reste attend le prochain rafraîchissement complet.',
+    'epaper.refresh_kind' => 'Rafraîchissement',
+    'epaper.kind_full' => 'Complet',
+    'epaper.kind_partial' => 'Widgets partiels seulement',
+    'epaper.every1' => 'Chaque minute',
+    'epaper.every2' => 'Toutes les 2 minutes',
+    'epaper.partial_hint' => 'Configuration typique : widgets partiels chaque minute et un rafraîchissement complet chaque heure contre les images fantômes. Si rien ne change, rien n\'est envoyé.',
+    'epaper.no_partial' => 'Marquez d\'abord au moins un widget pour le rafraîchissement partiel (Propriétés → Rafraîchissement partiel).',
 ];

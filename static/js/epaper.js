@@ -408,6 +408,7 @@ function drawBoxes() {
         var $b = $('<div class="ep-box"><div class="ep-handle"></div></div>')
             .attr('data-id', e.id)
             .toggleClass('ep-selected', !!(selected && selected.id === e.id))
+            .toggleClass('ep-partial', !!e.partial)
             .css({ left: e.x * scale, top: e.y * scale, width: e.w * scale, height: e.h * scale });
         $ov.append($b);
     });
@@ -576,6 +577,8 @@ function loadLayoutIntoForm() {
     $('#ep-preset').val($('#ep-preset option[value="' + key + '"]').length ? key : 'custom');
     $('#ep-delete-btn').toggle(!!layout.id);
     $('#ep-push').val(layout.push || '');
+    $('#ep-driver').val(layout.driver || '');
+    showDriverInfo();
     $('#ep-server-preview').hide();
     fillColorOptions();
     buildDownloadMenu();
@@ -614,7 +617,43 @@ function refreshLayoutSelect(selectId) {
 
 /* ── Rendering on the Pi and scheduling ── */
 
-var renderScript = '', pushScripts = [];
+var renderScript = '', pushScripts = [], drivers = {};
+
+function fillDriverOptions() {
+    var $d = $('#ep-driver').empty();
+    $('<option value=""></option>').text(T.driver_none || 'Not listed').appendTo($d);
+    Object.keys(drivers).forEach(function (k) {
+        var d = drivers[k];
+        $('<option></option>').attr('value', k).text(d[0] + ' — ' + d[1] + ' × ' + d[2] + '  (' + k + ')').appendTo($d);
+    });
+}
+
+function showDriverInfo() {
+    var d = drivers[layout.driver || ''];
+    var t = !d ? '' : (d[4] === 'frame' ? T.supports_frame : (d[4] === 'region' ? T.supports_region : T.supports_none));
+    $('#ep-driver-info').text(t || '');
+}
+
+function onDriverChange() {
+    layout.driver = $('#ep-driver').val();
+    var d = drivers[layout.driver];
+    if (d) {
+        // Match the panel: size (keeping the orientation already chosen) and colours.
+        var portrait = layout.height > layout.width;
+        layout.width = portrait ? d[2] : d[1];
+        layout.height = portrait ? d[1] : d[2];
+        layout.palette = d[3];
+        $('#ep-width').val(layout.width); $('#ep-height').val(layout.height);
+        $('#ep-palette').val(layout.palette);
+        var key = layout.width + 'x' + layout.height;
+        $('#ep-preset').val($('#ep-preset option[value="' + key + '"]').length ? key : 'custom');
+        fillColorOptions(); buildDownloadMenu(); applySize();
+    }
+    setDirty();
+    showDriverInfo();
+}
+
+
 
 function fillPushOptions() {
     var $p = $('#ep-push').empty();
@@ -640,11 +679,16 @@ function renderOnPi() {
 }
 
 function scheduleOnPi() {
+    if ($('#ep-refresh-kind').val() === 'partial' && !layout.elements.some(function (e) { return e.partial; })) {
+        status(T.no_partial || 'Mark a widget for partial refresh first.', true);
+        return;
+    }
     var $b = $('#ep-schedule-btn').prop('disabled', true);
     // Render once first: that creates the output files with permissions the
     // cron job (running as the SSH user) can overwrite.
     renderOnPi().done(function () {
-        var cmd = "php '" + renderScript + "' " + layout.id + ' >/dev/null 2>&1';
+        var partial = $('#ep-refresh-kind').val() === 'partial';
+        var cmd = "php '" + renderScript + "' " + layout.id + (partial ? ' --partial' : '') + ' >/dev/null 2>&1';
         post({ action: 'cron_add', schedule: $('#ep-schedule').val(), command: cmd }).done(function (r) {
             if (!r || r.type !== 'success') { status((r && r.message) || 'Failed', true); return; }
             status(T.scheduled || 'Scheduled.');
@@ -746,7 +790,8 @@ function saveLayout() {
     var data = { action: 'epaper_save', id: layout.id, name: layout.name || T.untitled || 'Untitled',
                  width: layout.width, height: layout.height, palette: layout.palette,
                  rotate: layout.rotate || 0, elements: JSON.stringify(layout.elements),
-                 lang: (document.documentElement.lang || 'en').slice(0, 2), push: layout.push || '' };
+                 lang: (document.documentElement.lang || 'en').slice(0, 2), push: layout.push || '',
+                 driver: layout.driver || '' };
     var $b = $('#ep-save-btn').prop('disabled', true);
     return post(data).done(function (r) {
         if (!r || r.type !== 'success') { status((r && r.message) || 'Failed', true); return; }
@@ -852,6 +897,7 @@ $(function () {
     });
     $('#ep-save-btn').on('click', saveLayout);
     $('#ep-push').on('change', function () { layout.push = $(this).val(); setDirty(); });
+    $('#ep-driver').on('change', onDriverChange);
     $('#ep-render-btn').on('click', function () {
         var $b = $(this).prop('disabled', true);
         renderOnPi().always(function () { $b.prop('disabled', false); });
@@ -899,7 +945,7 @@ $(function () {
         post({ action: 'epaper_list' }).done(function (r) {
             if (r && r.type === 'success') {
                 layouts = r.layouts || []; epDir = r.dir || '';
-                renderScript = r.render_script || ''; pushScripts = r.scripts || [];
+                renderScript = r.render_script || ''; pushScripts = r.scripts || []; drivers = r.drivers || {};
                 var missing = r.render_missing || [];
                 if (missing.length) {
                     $('#ep-render-missing').show().text((T.missing || 'Rendering on the Pi needs:') + ' ' + missing.join(', '));
@@ -913,6 +959,7 @@ $(function () {
     ).always(function () {
         fillSourceOptions();
         fillPushOptions();
+        fillDriverOptions();
         if (layouts.length) layout = JSON.parse(JSON.stringify(layouts[0]));
         refreshLayoutSelect(layout.id);
         loadLayoutIntoForm();

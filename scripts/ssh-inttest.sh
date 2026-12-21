@@ -164,7 +164,7 @@ dims=$(php -r '$h = file_get_contents($argv[1], false, null, 18, 8); $u = unpack
 [ "$dims" = "128x296" ] && pass "3-colour layers written, rotated 90° (128×296)" || fail "BMP dimensions: $dims"
 
 # A push script that records what it was given.
-post -d action=script_save -d name=push.sh --data-urlencode 'content=echo "pushed $1" > /tmp/gumcp-pushed.txt' >/dev/null
+post -d action=script_save -d name=push.sh --data-urlencode 'content=echo "pushed $1 $2" > /tmp/gumcp-pushed.txt' >/dev/null
 post -d action=epaper_save -d id="$eid" -d name=Pi -d width=296 -d height=128 -d palette=bwr -d rotate=90 \
      -d push=push.sh --data-urlencode "elements=$EL" >/dev/null
 before=$(md5sum "$f.png" | cut -d' ' -f1)
@@ -173,9 +173,66 @@ out=$(runuser -u "$SSH_USER" -- php "$APP/scripts/epaper-render.php" "$eid" 2>&1
 after=$(md5sum "$f.png" | cut -d' ' -f1)
 [ "$rc" = "0" ] && pass "the cron job (as the SSH user) re-renders: ${out%%$'\n'*}" || fail "epaper-render.php as SSH user (exit $rc): $out"
 [ "$before" != "$after" ] && pass "and really overwrote the web server's file with a fresh image" || fail "the image was not updated"
-grep -q "pushed $eid" /tmp/gumcp-pushed.txt 2>/dev/null \
-    && pass "then ran the push script with the layout id" \
-    || fail "push script did not run with the layout id"
+grep -q "pushed $eid full" /tmp/gumcp-pushed.txt 2>/dev/null \
+    && pass "then ran the push script with the layout id and refresh mode" \
+    || fail "push script did not get the layout id and mode: $(cat /tmp/gumcp-pushed.txt 2>/dev/null)"
+
+# Partial refresh: a clock marked partial updates; a value NOT marked partial
+# keeps what the last full refresh showed, even though its data changed.
+echo '{"value":"111"}' > /tmp/gumcp-val.json; chmod 644 /tmp/gumcp-val.json
+vid=$(post -d action=widget_save -d source=file -d target=/tmp/gumcp-val.json -d title=Val -d refresh=10 \
+      | grep -o '"id":"[a-z0-9]*"' | head -1 | sed 's/.*:"//; s/"//')
+PEL='[{"id":"clk","type":"clock","x":0,"y":0,"w":200,"h":40,"format":"HH:mm:ss","size":30,"font":"sans","bold":true,"align":"left","color":"black","partial":true},
+      {"id":"val","type":"value","x":0,"y":60,"w":200,"h":60,"source":"widget:'"$vid"'","label":"","size":40,"font":"sans","bold":true,"align":"left","color":"black"}]'
+pid=$(post -d action=epaper_save -d name=Part -d width=296 -d height=128 -d palette=bw -d driver=epd2in9_V2 -d push=push.sh \
+      --data-urlencode "elements=$PEL" | grep -o '"id":"[a-z0-9]*"' | head -1 | sed 's/.*:"//; s/"//')
+post -d action=epaper_render -d id="$pid" >/dev/null                      # creates the files (web server)
+runuser -u "$SSH_USER" -- php "$APP/scripts/epaper-render.php" "$pid" >/dev/null 2>&1
+cp "$APP/user_scripts/epaper/$pid.png" /tmp/part-full.png
+echo '{"value":"999"}' > /tmp/gumcp-val.json
+sleep 1.2
+out=$(runuser -u "$SSH_USER" -- php "$APP/scripts/epaper-render.php" "$pid" --partial 2>&1)
+meta=$(cat "$APP/user_scripts/epaper/$pid.json")
+case "$out$meta" in *"Partial render"*'"mode":"partial"'*'"val":"111"'*) pass "a partial run keeps the non-partial value from the last full refresh" ;;
+                    *) fail "partial run: $out ${meta:0:200}" ;; esac
+grep -q "pushed $pid partial" /tmp/gumcp-pushed.txt && pass "and tells the push script it is a partial refresh" || fail "push mode: $(cat /tmp/gumcp-pushed.txt)"
+chg=$(php -r '$a=imagecreatefrompng($argv[1]);$b=imagecreatefrompng($argv[2]);$n=0;
+    for($y=0;$y<imagesy($a);$y++)for($x=0;$x<imagesx($a);$x++) if(imagecolorat($a,$x,$y)!==imagecolorat($b,$x,$y) && $y>=40) $n++; echo $n;' \
+    /tmp/part-full.png "$APP/user_scripts/epaper/$pid.png")
+[ "$chg" = "0" ] && pass "no pixel outside the partial widget changed" || fail "$chg pixels changed outside the partial widget"
+case "$meta" in *'"region":[0,0,200,40]'*) pass "the refresh window covers exactly the partial widget" ;; *) fail "region: ${meta:0:200}" ;; esac
+out=$(runuser -u "$SSH_USER" -- php "$APP/scripts/epaper-render.php" "$pid" 2>&1)
+case "$(cat "$APP/user_scripts/epaper/$pid.json")" in *'"mode":"full"'*'"val":"999"'*) pass "the next full refresh picks up the new value" ;; *) fail "full refresh did not update the value" ;; esac
+
+# epaper-push.py against stand-in Waveshare drivers that record each call:
+# proves it picks the right init/refresh calls per panel and turns the window
+# for panels that take one. (The real drivers need the hardware.)
+mkdir -p /tmp/stub/waveshare_epd
+touch /tmp/stub/waveshare_epd/__init__.py
+cp "$SRC/scripts/test-stubs/waveshare_epd/"*.py /tmp/stub/waveshare_epd/
+cp "$SRC/scripts/examples/epaper-push.py" "$APP/user_scripts/epaper-push.py"
+push() {
+    rm -f /tmp/epd-calls.txt
+    PYTHONPATH=/tmp/stub python3 "$APP/user_scripts/epaper-push.py" "$@" >/dev/null 2>&1
+    tr '\n' ';' < /tmp/epd-calls.txt 2>/dev/null
+}
+
+c=$(push "$pid" full)
+[ "$c" = "init;getbuffer 296 128;display_Base;sleep;" ] && pass "push, full refresh on a 2.9\" V2: init + base image + sleep" || fail "2.9\" full: $c"
+c=$(push "$pid" partial)
+[ "$c" = "getbuffer 296 128;init;display_Partial;sleep;" ] && pass "push, partial refresh on a 2.9\" V2: init + display_Partial, no flash" || fail "2.9\" partial: $c"
+
+wid7=$(post -d action=epaper_save -d name=P27 -d width=264 -d height=176 -d palette=bw -d driver=epd2in7_V2 \
+       --data-urlencode "elements=$PEL" | grep -o '"id":"[a-z0-9]*"' | head -1 | sed 's/.*:"//; s/"//')
+post -d action=epaper_render -d id="$wid7" >/dev/null
+runuser -u "$SSH_USER" -- php "$APP/scripts/epaper-render.php" "$wid7" >/dev/null 2>&1
+sleep 1.2
+runuser -u "$SSH_USER" -- php "$APP/scripts/epaper-render.php" "$wid7" --partial >/dev/null 2>&1
+c=$(push "$wid7" partial)
+# landscape 264x176 image, window x 0..200 y 0..40 -> portrait panel window
+[ "$c" = "getbuffer 264 176;init;display_Partial 0 64 40 264;sleep;" ] \
+    && pass "push, 2.7\" V2: the window is turned with the image into panel coordinates" \
+    || fail "2.7\" partial window: $c"
 
 body=$(post -d action=cron_add -d 'schedule=*/15 * * * *' --data-urlencode "command=php '$APP/scripts/epaper-render.php' $eid >/dev/null 2>&1")
 tab=$(runuser -u "$SSH_USER" -- crontab -l 2>/dev/null)

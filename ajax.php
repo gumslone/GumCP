@@ -926,6 +926,7 @@ switch ($action) {
         $out = ok('ok', ['layouts' => $layouts, 'dir' => gumcp_epaper_dir(),
                          'render_missing' => gumcp_epaper_render_problems(),
                          'render_script' => __DIR__ . '/scripts/epaper-render.php',
+                         'drivers' => gumcp_epaper_drivers(),
                          'scripts' => array_values(array_filter(
                              array_map('basename', glob(gumcp_scripts_dir() . '/*.{sh,py}', GLOB_BRACE) ?: []),
                              'gumcp_script_name_valid'))]);
@@ -955,6 +956,7 @@ switch ($action) {
         $list = array_values(array_filter(gumcp_epaper_layouts(), function ($l) use ($id) { return ($l['id'] ?? '') !== $id; }));
         if (!gumcp_epaper_save_layouts($list)) { $out = err('Could not save'); break; }
         foreach (array_keys(gumcp_epaper_outputs($id)) as $f) @unlink(gumcp_epaper_dir() . '/' . $f);
+        @unlink(gumcp_epaper_dir() . '/' . $id . '.json');
         $out = ok('Layout deleted');
         break;
 
@@ -983,6 +985,12 @@ switch ($action) {
         foreach ($write as $name => $bin) $files[substr($name, strlen($id))] = $bin;
         $werr = gumcp_epaper_write_outputs($id, $files);
         if ($werr !== '') { $out = err($werr); break; }
+        // A browser render is a full refresh; with no recorded texts, the next
+        // partial run starts with a full one too.
+        $lay = gumcp_epaper_find($id);
+        gumcp_epaper_write_meta($id, ['mode' => 'full', 'driver' => (string)($lay['driver'] ?? ''),
+            'palette' => (string)($lay['palette'] ?? 'bw'), 'region' => null,
+            'partial_region' => $lay ? gumcp_epaper_partial_region($lay) : null, 'rendered' => time()]);
         $dir = gumcp_epaper_dir();
         $out = ok('Image saved', ['outputs' => gumcp_epaper_outputs($id), 'dir' => $dir]);
         break;
@@ -998,12 +1006,12 @@ switch ($action) {
         if ($missing) { $out = err('Rendering on the Pi needs: ' . implode(', ', $missing) . ' (System Check can install them)'); break; }
         $l = gumcp_epaper_find((string)($_POST['id'] ?? ''));
         if ($l === null) { $out = err('Save the layout first'); break; }
-        $files = gumcp_epaper_render($l, function ($wid) {
+        $res = gumcp_epaper_run($l, 'full', function ($wid) {
             $w = gumcp_widget_find((string)$wid);
             return $w === null ? null : gumcp_widget_collect($w, 'ssh_run');
         });
-        $werr = gumcp_epaper_write_outputs($l['id'], $files);
-        if ($werr !== '') { $out = err($werr); break; }
+        if ($res['error'] !== '') { $out = err($res['error']); break; }
+        $files = $res['files'];
         $out = ok('Rendered on the Pi', ['outputs' => gumcp_epaper_outputs($l['id']), 'dir' => gumcp_epaper_dir(),
                                          'preview' => 'data:image/png;base64,' . base64_encode($files['.png'])]);
         break;

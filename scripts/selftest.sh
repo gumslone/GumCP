@@ -627,7 +627,7 @@ if php -r 'exit(function_exists("imagecreatetruecolor") ? 0 : 1);' 2>/dev/null; 
     " 2>/dev/null)
     [ "$out" = "2026-01-02 03:04 Fri Jan" ] && pass "server date format matches the editor's tokens" \
                                             || fail "server date format (got '$out')"
-    head -12 "$ROOT/scripts/epaper-render.php" | grep -q "PHP_SAPI !== 'cli'" \
+    head -25 "$ROOT/scripts/epaper-render.php" | grep -q "PHP_SAPI !== 'cli'" \
         && pass "epaper-render.php refuses to run over HTTP" \
         || fail "epaper-render.php can be triggered by URL"
 else

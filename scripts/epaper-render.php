@@ -2,7 +2,10 @@
 declare(strict_types=1);
 
 // Re-render an e-paper layout with fresh data and save it — for cron, e.g.:
-//   */15 * * * * php /var/www/html/GumCP/scripts/epaper-render.php <layout-id>
+//   0 * * * *   php /var/www/html/GumCP/scripts/epaper-render.php <layout-id>
+//   * * * * *   php /var/www/html/GumCP/scripts/epaper-render.php <layout-id> --partial
+// --partial redraws only the widgets marked "partial refresh"; everything else
+// keeps what the last full refresh showed. An unchanged frame is not pushed.
 // The E-Paper designer's "Schedule" button adds this line for you. When the
 // layout names a push script, it runs afterwards with the layout id as its
 // argument, so one job both refreshes and pushes the image.
@@ -15,8 +18,9 @@ if (PHP_SAPI !== 'cli') {
 
 $root = dirname(__DIR__);
 $id = (string)($argv[1] ?? '');
+$mode = in_array('--partial', array_slice($argv, 2), true) ? 'partial' : 'full';
 if (!preg_match('/^[a-z0-9]{8,16}$/', $id)) {
-    fwrite(STDERR, "Usage: php scripts/epaper-render.php <layout-id>\n");
+    fwrite(STDERR, "Usage: php scripts/epaper-render.php <layout-id> [--partial]\n");
     exit(2);
 }
 
@@ -45,17 +49,23 @@ $run_local = function (string $cmd) {
     exec($cmd, $out, $rc);
     return ['success' => true, 'output' => implode("\n", $out), 'exit' => $rc];
 };
-$files = gumcp_epaper_render($layout, function ($wid) use ($run_local) {
-    $w = gumcp_widget_find((string)$wid);
-    return $w === null ? null : gumcp_widget_collect($w, $run_local);
+$cache = [];
+$result = gumcp_epaper_run($layout, $mode, function ($wid) use ($run_local, &$cache) {
+    if (!array_key_exists($wid, $cache)) {
+        $w = gumcp_widget_find((string)$wid);
+        $cache[$wid] = $w === null ? null : gumcp_widget_collect($w, $run_local);
+    }
+    return $cache[$wid];
 });
-
-$err = gumcp_epaper_write_outputs($id, $files);
-if ($err !== '') {
-    fwrite(STDERR, $err . "\n");
+if ($result['error'] !== '') {
+    fwrite(STDERR, $result['error'] . "\n");
     exit(1);
 }
-echo 'Rendered ' . $layout['name'] . ' → ' . gumcp_epaper_dir() . '/' . $id . ".*\n";
+if ($result['mode'] === 'unchanged') {
+    echo 'Unchanged: ' . $layout['name'] . " — nothing to push\n";
+    exit(0);
+}
+echo ucfirst($result['mode']) . ' render of ' . $layout['name'] . ' → ' . gumcp_epaper_dir() . '/' . $id . ".*\n";
 
 $push = (string)($layout['push'] ?? '');
 if ($push !== '') {
@@ -65,6 +75,7 @@ if ($push !== '') {
         exit(1);
     }
     $interp = substr($push, -3) === '.py' ? 'python3' : 'bash';
-    passthru($interp . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($id), $rc);
+    // The refresh details (full/partial, window, driver) are in <id>.json.
+    passthru($interp . ' ' . escapeshellarg($script) . ' ' . escapeshellarg($id) . ' ' . escapeshellarg($result['mode']), $rc);
     exit((int)$rc);
 }

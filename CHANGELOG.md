@@ -34,6 +34,19 @@ result as an image ready to push to the panel.
   now draws text with the Pi's own font files, so both produce the same layout
   and byte-identical BMP encoding. Needs `php-gd` and `fonts-dejavu-core`;
   System Check reports them and installs them with one click.
+- **Partial refresh per widget.** Mark widgets such as a clock as *partial
+  refresh* (orange marker in the designer) and schedule *Partial widgets only*,
+  e.g. every minute, next to a full refresh, e.g. hourly. A partial run redraws
+  only those widgets with fresh data; every other widget keeps exactly what the
+  last full refresh showed, so nothing else changes on the panel. A run that
+  changes nothing pushes nothing. The refresh window is computed for the push
+  script, rotation included.
+- **Panel driver per layout.** Choose your Waveshare panel in the designer; it
+  sets size and colours, shows whether the panel supports partial refresh, and
+  tells the push script which driver calls to use. `epaper-push.py` now handles
+  partial refresh for each listed panel the way Waveshare's own examples do,
+  writes a base image on full refreshes so the next partial one has something
+  to compare against, and does full refreshes on colour panels.
 - Clocks rendered on the Pi use the system timezone when php.ini sets none
   (the Raspberry Pi OS default), instead of UTC.
 ## [2.10.2] — 2026-12-12

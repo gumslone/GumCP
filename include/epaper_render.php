@@ -322,6 +322,23 @@ function gumcp_epaper_round_rect($im, int $x1, int $y1, int $x2, int $y2, int $r
     imagedestroy($tmp);
 }
 
+/**
+ * The text a clock or value widget shows. A partial run passes the texts of
+ * the last full refresh in $ctx['frozen'] and reuses them for every widget not
+ * marked partial, so nothing outside the partial widgets changes on the panel.
+ * Every text drawn is recorded in $ctx['texts'] for the next partial run.
+ */
+function gumcp_epaper_dynamic_text(array $e, array $ctx, callable $fresh): string {
+    $id = (string)($e['id'] ?? '');
+    if ($id !== '' && empty($e['partial']) && isset($ctx['frozen'][$id])) {
+        $txt = (string)$ctx['frozen'][$id];
+    } else {
+        $txt = (string)$fresh();
+    }
+    if ($id !== '') $ctx['texts']->$id = $txt;
+    return $txt;
+}
+
 function gumcp_epaper_draw_element($canvas, array $e, array $pal, array $ctx) {
     $w = max(1, (int)round((float)($e['w'] ?? 1)));
     $h = max(1, (int)round((float)($e['h'] ?? 1)));
@@ -340,8 +357,10 @@ function gumcp_epaper_draw_element($canvas, array $e, array $pal, array $ctx) {
             gumcp_epaper_draw_text($layer, $el, (string)($e['text'] ?? ''), (float)($e['size'] ?? 20), 0, $pal);
             break;
         case 'clock':
-            gumcp_epaper_draw_text($layer, $el, gumcp_epaper_format_date((string)($e['format'] ?? 'HH:mm'), $ctx['now'], $ctx['lang']),
-                                   (float)($e['size'] ?? 30), 0, $pal);
+            $txt = gumcp_epaper_dynamic_text($e, $ctx, function () use ($e, $ctx) {
+                return gumcp_epaper_format_date((string)($e['format'] ?? 'HH:mm'), $ctx['now'], $ctx['lang']);
+            });
+            gumcp_epaper_draw_text($layer, $el, $txt, (float)($e['size'] ?? 30), 0, $pal);
             break;
         case 'value':
             $y = 0.0;
@@ -352,7 +371,10 @@ function gumcp_epaper_draw_element($canvas, array $e, array $pal, array $ctx) {
                 gumcp_epaper_draw_text($layer, $lab, (string)$e['label'], $ls, $y, $pal);
                 $y += $ls * 1.25;
             }
-            gumcp_epaper_draw_text($layer, $el, gumcp_epaper_value_text($e, $ctx['stats'], $ctx['widget']), $size, $y, $pal);
+            $txt = gumcp_epaper_dynamic_text($e, $ctx, function () use ($e, $ctx) {
+                return gumcp_epaper_value_text($e, $ctx['stats'](), $ctx['widget']);
+            });
+            gumcp_epaper_draw_text($layer, $el, $txt, $size, $y, $pal);
             break;
         case 'rect':
             $t = max(1, (int)($e['stroke'] ?? 1));
@@ -399,29 +421,31 @@ function gumcp_epaper_draw_element($canvas, array $e, array $pal, array $ctx) {
  * (gumcp_widget_collect() output). Returns [suffix => bytes] for the files the
  * palette needs, exactly as the editor's buildOutputs() does.
  */
-function gumcp_epaper_render(array $layout, callable $widget_data, $now = null): array {
+function gumcp_epaper_render(array $layout, callable $widget_data, $now = null, array $frozen = [], &$texts = null): array {
     gumcp_epaper_use_system_timezone();
     $W = (int)$layout['width']; $H = (int)$layout['height'];
     $pal = gumcp_epaper_palette((string)$layout['palette']);
     $im = imagecreatetruecolor($W, $H);
     imagefilledrectangle($im, 0, 0, $W, $H, imagecolorallocate($im, 255, 255, 255));
 
+    $stats = null;
     $ctx = [
         'now'    => $now === null ? time() : (int)$now,
         'lang'   => (string)($layout['lang'] ?? 'en'),
-        'stats'  => [],
+        // Read lazily: a partial run with only a clock never touches /proc.
+        'stats'  => function () use (&$stats) {
+            if ($stats === null) $stats = gumcp_epaper_stats();
+            return $stats;
+        },
         'widget' => $widget_data,
+        'frozen' => $frozen,
+        'texts'  => new stdClass(),
     ];
-    foreach ($layout['elements'] as $e) {
-        if (($e['type'] ?? '') === 'value' && strpos((string)($e['source'] ?? ''), 'stat:') === 0) {
-            $ctx['stats'] = gumcp_epaper_stats();
-            break;
-        }
-    }
     foreach ($layout['elements'] as $e) {
         if (is_array($e)) gumcp_epaper_draw_element($im, $e, $pal, $ctx);
     }
     gumcp_epaper_quantize($im, $pal);
+    $texts = (array)$ctx['texts'];
 
     $rot = (int)($layout['rotate'] ?? 0);
     if ($rot) {
@@ -469,4 +493,107 @@ function gumcp_epaper_write_outputs(string $id, array $files): string {
         @chmod($p, 0666);
     }
     return '';
+}
+
+/**
+ * The panel window a partial refresh covers: the union of the partial widgets'
+ * boxes, in the coordinates of the saved (rotated) image, with x widened to
+ * whole bytes as 1-bit panels require. [x0, y0, x1, y1] (end exclusive) or null.
+ */
+function gumcp_epaper_partial_region(array $layout) {
+    $W = (int)$layout['width']; $H = (int)$layout['height'];
+    $x0 = $W; $y0 = $H; $x1 = 0; $y1 = 0;
+    foreach ($layout['elements'] as $e) {
+        if (!is_array($e) || empty($e['partial'])) continue;
+        $x0 = min($x0, max(0, (int)floor((float)$e['x'])));
+        $y0 = min($y0, max(0, (int)floor((float)$e['y'])));
+        $x1 = max($x1, min($W, (int)ceil((float)$e['x'] + (float)$e['w'])));
+        $y1 = max($y1, min($H, (int)ceil((float)$e['y'] + (float)$e['h'])));
+    }
+    if ($x1 <= $x0 || $y1 <= $y0) return null;
+
+    // Same clockwise rotation as the saved image.
+    switch ((int)($layout['rotate'] ?? 0)) {
+        case 90:  $r = [$H - $y1, $x0, $H - $y0, $x1]; $OW = $H; break;
+        case 180: $r = [$W - $x1, $H - $y1, $W - $x0, $H - $y0]; $OW = $W; break;
+        case 270: $r = [$y0, $W - $x1, $y1, $W - $x0]; $OW = $H; break;
+        default:  $r = [$x0, $y0, $x1, $y1]; $OW = $W;
+    }
+    $r[0] = (int)(floor($r[0] / 8) * 8);
+    $r[2] = (int)min($OW, ceil($r[2] / 8) * 8);
+    return $r;
+}
+
+function gumcp_epaper_meta_file(string $id): string {
+    return gumcp_epaper_dir() . '/' . $id . '.json';
+}
+
+/** Write the refresh instructions the push script reads. World-writable, like the images. */
+function gumcp_epaper_write_meta(string $id, array $meta): string {
+    $p = gumcp_epaper_meta_file($id);
+    if (is_link($p)) return 'Refusing to write through a symlink: ' . $p;
+    if (@file_put_contents($p, json_encode($meta, JSON_UNESCAPED_SLASHES), LOCK_EX) === false) {
+        return 'Could not write ' . $p;
+    }
+    @chmod($p, 0666);
+    return '';
+}
+
+function gumcp_epaper_read_meta(string $id): array {
+    $m = json_decode((string)@file_get_contents(gumcp_epaper_meta_file($id)), true);
+    return is_array($m) ? $m : [];
+}
+
+/**
+ * Render and save a layout. $mode is 'full' or 'partial'.
+ *
+ * A full run renders everything fresh and records the texts it drew. A
+ * partial run reuses those texts for every widget not marked partial, so the
+ * new frame differs from the panel's current one only inside the partial
+ * widgets; it falls back to a full run when there is nothing to build on.
+ * An identical frame is reported as 'unchanged', so nothing is pushed.
+ *
+ * Returns ['mode' => full|partial|unchanged, 'error' => '', 'files' => […]].
+ */
+function gumcp_epaper_run(array $layout, string $mode, callable $widget_data): array {
+    $id = (string)$layout['id'];
+    $meta = gumcp_epaper_read_meta($id);
+    $drivers = gumcp_epaper_drivers();
+    $driver = (string)($layout['driver'] ?? '');
+    $support = isset($drivers[$driver]) ? $drivers[$driver][4] : 'frame';   // unlisted: leave it to the push script
+    $region = gumcp_epaper_partial_region($layout);
+
+    $partial = $mode === 'partial'
+        && $region !== null
+        && $support !== ''
+        && isset($meta['texts']) && is_array($meta['texts'])
+        && ($meta['layout_updated'] ?? null) === ($layout['updated'] ?? null);   // layout edited: full first
+
+    $texts = [];
+    $files = gumcp_epaper_render($layout, $widget_data, null, $partial ? $meta['texts'] : [], $texts);
+
+    if ($partial) {
+        $current = @file_get_contents(gumcp_epaper_dir() . '/' . $id . '.png');
+        if ($current === $files['.png']) {
+            return ['mode' => 'unchanged', 'error' => '', 'files' => $files];
+        }
+    }
+
+    $err = gumcp_epaper_write_outputs($id, $files);
+    if ($err !== '') return ['mode' => $partial ? 'partial' : 'full', 'error' => $err, 'files' => $files];
+
+    $new_meta = [
+        'mode'           => $partial ? 'partial' : 'full',
+        'driver'         => $driver,
+        'palette'        => (string)$layout['palette'],
+        'region'         => $partial ? $region : null,
+        'partial_region' => $region,          // where partial widgets sit, for custom push scripts
+        'rendered'       => time(),
+        // Texts of the last FULL refresh: what the panel shows outside the
+        // partial widgets until the next full refresh.
+        'texts'          => $partial ? $meta['texts'] : $texts,
+        'layout_updated' => $layout['updated'] ?? null,
+    ];
+    $err = gumcp_epaper_write_meta($id, $new_meta);
+    return ['mode' => $new_meta['mode'], 'error' => $err, 'files' => $files];
 }

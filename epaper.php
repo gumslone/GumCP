@@ -25,6 +25,10 @@ function ep_t(string $key, string $default): string {
     .ep-box { position: absolute; box-sizing: border-box; border: 1px dashed transparent; cursor: move; }
     .ep-box:hover { border-color: rgba(51,122,183,.6); }
     .ep-box.ep-selected { border: 1px solid #337ab7; background: rgba(51,122,183,.06); }
+    .ep-box.ep-partial { border: 1px dashed #e67e22; }
+    .ep-box.ep-partial::after { content: "\f0e7"; font-family: FontAwesome; position: absolute; top: -9px; left: -9px;
+                                width: 16px; height: 16px; line-height: 16px; font-size: 10px; text-align: center;
+                                color: #fff; background: #e67e22; border-radius: 50%; }
     .ep-handle { position: absolute; right: -6px; bottom: -6px; width: 12px; height: 12px; background: #337ab7;
                  border: 2px solid #fff; border-radius: 2px; cursor: nwse-resize; display: none; }
     .ep-selected .ep-handle { display: block; }
@@ -61,6 +65,11 @@ function ep_t(string $key, string $default): string {
                 <div class="form-group">
                     <label for="ep-name" class="small"><?php echo ep_t('epaper.name', 'Name'); ?></label>
                     <input type="text" class="form-control input-sm" id="ep-name" maxlength="60">
+                </div>
+                <div class="form-group">
+                    <label for="ep-driver" class="small"><?php echo ep_t('epaper.driver', 'Panel (Waveshare driver)'); ?></label>
+                    <select class="form-control input-sm" id="ep-driver"></select>
+                    <small class="help-block" id="ep-driver-info" style="margin-bottom:0"></small>
                 </div>
                 <div class="form-group">
                     <label for="ep-preset" class="small"><?php echo ep_t('epaper.display', 'Display'); ?></label>
@@ -181,7 +190,13 @@ function ep_t(string $key, string $default): string {
                     </div>
                     <div class="form-inline">
                         <button type="button" class="btn btn-default btn-sm" id="ep-render-btn"><i class="fa fa-cogs"></i> <?php echo ep_t('epaper.render_now', 'Render on the Pi now'); ?></button>
+                        <select class="form-control input-sm" id="ep-refresh-kind" aria-label="<?php echo ep_t('epaper.refresh_kind', 'Refresh'); ?>">
+                            <option value="full"><?php echo ep_t('epaper.kind_full', 'Full refresh'); ?></option>
+                            <option value="partial"><?php echo ep_t('epaper.kind_partial', 'Partial widgets only'); ?></option>
+                        </select>
                         <select class="form-control input-sm" id="ep-schedule" aria-label="<?php echo ep_t('epaper.schedule', 'Schedule'); ?>">
+                            <option value="* * * * *"><?php echo ep_t('epaper.every1', 'Every minute'); ?></option>
+                            <option value="*/2 * * * *"><?php echo ep_t('epaper.every2', 'Every 2 minutes'); ?></option>
                             <option value="*/5 * * * *"><?php echo ep_t('epaper.every5', 'Every 5 minutes'); ?></option>
                             <option value="*/15 * * * *" selected><?php echo ep_t('epaper.every15', 'Every 15 minutes'); ?></option>
                             <option value="0 * * * *"><?php echo ep_t('epaper.hourly', 'Every hour'); ?></option>
@@ -190,6 +205,8 @@ function ep_t(string $key, string $default): string {
                         <button type="button" class="btn btn-primary btn-sm" id="ep-schedule-btn"><i class="fa fa-calendar-plus-o"></i> <?php echo ep_t('epaper.schedule', 'Schedule'); ?></button>
                     </div>
                     <p class="small text-muted" style="margin:8px 0 0"><?php echo ep_t('epaper.schedule_hint', 'Scheduled jobs appear under System → Cron, where you can remove them.'); ?></p>
+                    <p class="small text-muted" style="margin:4px 0 0"><i class="fa fa-bolt"></i> <?php echo ep_t('epaper.partial_hint',
+                        'Typical setup: partial widgets every minute, plus a full refresh every hour to clear ghosting. A partial run that changes nothing pushes nothing.'); ?></p>
                     <div id="ep-server-preview" style="display:none; margin-top:10px">
                         <p class="small" style="margin-bottom:4px"><strong><?php echo ep_t('epaper.server_render', 'Rendered on the Pi:'); ?></strong></p>
                         <img alt="" style="max-width:100%; border:1px solid #ccc; image-rendering:pixelated">
@@ -320,6 +337,12 @@ function ep_t(string $key, string $default): string {
                         <div class="col-xs-6 form-group"><label for="ep-p-w"><?php echo ep_t('epaper.width', 'Width'); ?></label><input type="number" class="form-control input-sm" id="ep-p-w" data-prop="w" min="2"></div>
                         <div class="col-xs-6 form-group"><label for="ep-p-h"><?php echo ep_t('epaper.height', 'Height'); ?></label><input type="number" class="form-control input-sm" id="ep-p-h" data-prop="h" min="2"></div>
                     </div>
+                    <div class="checkbox" style="margin:10px 0 0">
+                        <label class="small">
+                            <input type="checkbox" data-prop="partial"> <i class="fa fa-bolt"></i> <?php echo ep_t('epaper.p_partial', 'Partial refresh'); ?>
+                        </label>
+                        <small class="help-block" style="margin:2px 0 0"><?php echo ep_t('epaper.p_partial_hint', 'Updated on its own by a partial refresh — e.g. a clock every minute — while the rest of the display waits for the next full refresh.'); ?></small>
+                    </div>
                     <div style="margin-top:12px">
                         <button type="button" class="btn btn-default btn-xs" id="ep-dup-btn"><i class="fa fa-clone"></i> <?php echo ep_t('epaper.duplicate', 'Duplicate'); ?></button>
                         <button type="button" class="btn btn-default btn-xs" id="ep-front-btn"><i class="fa fa-level-up"></i> <?php echo ep_t('epaper.front', 'To front'); ?></button>
@@ -365,6 +388,11 @@ function ep_t(string $key, string $default): string {
         'missing'      => t('epaper.render_missing', 'Rendering on the Pi needs:'),
         'scheduled'    => t('epaper.scheduled', 'Scheduled. The job is listed under System → Cron.'),
         'rendered'     => t('epaper.rendered', 'Rendered on the Pi with fresh data.'),
+        'driver_none'  => t('epaper.driver_none', 'Not listed / own push script'),
+        'supports_frame'  => t('epaper.sup_frame', 'Partial refresh: yes.'),
+        'supports_region' => t('epaper.sup_region', 'Partial refresh: yes (window).'),
+        'supports_none'   => t('epaper.sup_none', 'Colour panel: full refresh only.'),
+        'no_partial'   => t('epaper.no_partial', 'Mark at least one widget for partial refresh first (Properties → Partial refresh).'),
     ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
 </script>
 <script src="./static/js/epaper.js?v=<?php echo gumcp_asset_version(); ?>"></script>
