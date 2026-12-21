@@ -561,6 +561,37 @@ rm -rf "$TF"
 [ "$count" = "20" ] && pass "20 parallel failed logins are all counted" \
                     || fail "parallel failed logins undercounted (counted $count of 20)"
 
+# ── E-paper renderer ──────────────────────────────────────────────────────────
+# The palette mapping and the BMP encoder decide what a panel shows; a bit in
+# the wrong place means a mirrored or inverted display.
+echo "E-paper renderer"
+if command -v node >/dev/null 2>&1; then
+    out=$(node -e '
+        const E = require(process.argv[1]);
+        let r = "";
+        const bwr = E.PALETTES.bwr;
+        r += bwr[E.nearestIndex(120,120,120,bwr)][3] === "black" ? "a" : "-";
+        r += bwr[E.nearestIndex(200,30,30,bwr)][3] === "red" ? "b" : "-";
+        // 3x2: [black white red] / [white black red]
+        const d = new Uint8ClampedArray([0,0,0,255, 255,255,255,255, 250,10,10,255,
+                                         255,255,255,255, 10,10,10,255, 255,0,0,255]);
+        E.quantize(d, bwr);
+        const b = E.bmp1(d, 3, 2, (R,G,B) => !(R<128 && G<128 && B<128));
+        r += (b[0] === 0x42 && b[1] === 0x4D && b.length === 70) ? "c" : "-";
+        r += (b[62] === 0b10100000 && b[66] === 0b01100000) ? "d" : "-";   // bottom-up rows
+        const g = new Uint8ClampedArray(16*16*4).fill(128); for (let i=3;i<g.length;i+=4) g[i]=255;
+        E.ditherFS(g, 16, 16, E.PALETTES.bw);
+        let w = 0; for (let i=0;i<g.length;i+=4) if (g[i]===255) w++;
+        r += (w > 96 && w < 160) ? "e" : "-";                                // ~50 % white
+        r += E.formatDate("YYYY-MM-DD HH:mm", new Date(2026,0,2,3,4)) === "2026-01-02 03:04" ? "f" : "-";
+        console.log(r);
+    ' "$ROOT/static/js/epaper.js" 2>/dev/null)
+    [ "$out" = "abcdef" ] && pass "palette mapping, dithering, 1-bit BMP and date format" \
+                          || fail "e-paper renderer (got '$out', want 'abcdef')"
+else
+    echo "  - node not installed, skipping e-paper renderer checks"
+fi
+
 # ── Upgrade safety ────────────────────────────────────────────────────────────
 # include/config.php is user-owned and never overwritten, so any setting added to
 # config.example.php MUST also have a fallback in config.defaults.php — otherwise

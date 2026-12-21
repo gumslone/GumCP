@@ -27,6 +27,10 @@ If you find GumCP useful, please **⭐️ star** the repo to help others find it
 
 ![GumCP Script Editor with syntax highlighting and grouped Raspberry Pi example scripts](screenshots/script-editor.png)
 
+**E-Paper designer** — drag widgets onto a display and save the image in the panel's own colours:
+
+![GumCP e-paper designer with a 4.2-inch black/white/red layout: clock, sensor value, disk usage in red, notes and a dithered image](screenshots/epaper-designer.png)
+
 More screenshots in the [screenshots folder](screenshots/).
 
 [![Watch the GumCP Raspberry Pi control panel demo video](screenshots/video.png)](https://youtu.be/rCi9OGLOstU)
@@ -56,6 +60,7 @@ More screenshots in the [screenshots folder](screenshots/).
 - **Alerts** — push a message to your phone via ntfy or Telegram on high CPU temperature, under-voltage, a nearly full disk or a login lockout
 - **Two-factor login** — optional TOTP codes from any authenticator app, set up from System Check
 - **Dark theme** — toggle from the navbar, remembered per browser
+- **E-Paper designer** — lay out an e-paper display by dragging text, clock/date, data values (system stats or any dashboard widget), boxes, lines and images onto it; the preview is rendered in the panel's exact colours (black/white, black/white/red or yellow, 7-colour ACeP) for common Waveshare sizes or any custom size. Saves the image on the Pi as PNG plus 1-bit BMPs (one per colour layer for 3-colour panels), optionally rotated, ready for `epaper-push.py` or your own script to send to the panel
 - **Menu reorder** — drag and drop navbar items into any order; preference saved automatically
 - **Multilanguage** — English, German, Ukrainian, Spanish and French; set the default in `config.php` and switch from the navbar (remembered per session). Untranslated strings fall back to English; add a language by dropping a file into `include/lang/`
 - **Authentication** — login page (required by default), HTTP Basic Auth, or both with separate credentials; optional check against the real system account (`LOGIN_CHECK_SYSTEM_USER`); passwords storable as `password_hash()` values; brute-force throttling, expiring sessions, and a sign-in audit log surfaced on System Check

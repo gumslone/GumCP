@@ -85,6 +85,7 @@ $_gumcp_new_modules = [
     'cron'     => ['module_title' => 'Cron',         'module_index_file_relative_path' => './cron.php',     'module_active' => 1, 'module_group' => 'System'],
     'users'    => ['module_title' => 'Users',        'module_index_file_relative_path' => './users.php',    'module_active' => 1, 'module_group' => 'System'],
     'scripts'  => ['module_title' => 'Scripts',      'module_index_file_relative_path' => './scripts.php',  'module_active' => 1, 'module_group' => 'System'],
+    'epaper'   => ['module_title' => 'E-Paper',      'module_index_file_relative_path' => './epaper.php',   'module_active' => 1, 'module_group' => 'System'],
 ];
 foreach ($_gumcp_new_modules as $_k => $_m) {
     if (!isset($gumcp_modules[$_k])) {

@@ -423,6 +423,37 @@ case "$body" in *"No such widget"*) fail "migrated widget ids change between req
 
 kill $RSRV 2>/dev/null || true
 
+# ── E-paper designer ──────────────────────────────────────────────────────────
+echo "E-paper designer"
+[ "$(code -b "$JAR" "$BASE/epaper.php")" = "200" ] && pass "the designer page loads" || fail "epaper.php did not load"
+[ "$(code "$BASE/epaper.php")" = "302" ] && pass "the designer needs a login" || fail "epaper.php served anonymously"
+
+body=$(wpost -d action=epaper_save -d name=Kitchen -d width=296 -d height=128 -d palette=bwr -d rotate=90 \
+       --data-urlencode 'elements=[{"type":"text","x":4,"y":4,"w":100,"h":20,"text":"Hi"}]')
+eid=$(printf '%s' "$body" | grep -o '"id":"[a-z0-9]*"' | head -1 | sed 's/.*:"//; s/"//')
+[ -n "$eid" ] && pass "a layout saves" || fail "epaper_save: ${body:0:160}"
+
+body=$(wpost -d action=epaper_save -d name=Bad -d width=99999 -d height=128 -d palette=bw --data-urlencode 'elements=[]')
+case "$body" in *error*) pass "an out-of-range display size is refused" ;; *) fail "size validation: ${body:0:120}" ;; esac
+body=$(wpost -d action=epaper_save -d name=Bad -d width=296 -d height=128 -d palette=bw --data-urlencode 'elements=[{"type":"script"}]')
+case "$body" in *error*) pass "unknown element types are refused" ;; *) fail "element validation: ${body:0:120}" ;; esac
+
+PNG=$(printf '\x89PNG\r\n\x1a\nfake' | base64)
+BMP=$(printf 'BMfake' | base64)
+body=$(wpost -d action=epaper_store -d id="$eid" --data-urlencode "file_png=$PNG" \
+       --data-urlencode "file_black_bmp=$BMP" --data-urlencode "file_color_bmp=$BMP")
+case "$body" in *"$eid.png"*"$eid-black.bmp"*"$eid-color.bmp"*) pass "rendered files are stored for the layout" ;; *) fail "epaper_store: ${body:0:200}" ;; esac
+[ -f "$TDIR/app/user_scripts/epaper/$eid-color.bmp" ] && pass "they land in user_scripts/epaper/" || fail "no files in user_scripts/epaper/"
+
+body=$(wpost -d action=epaper_store -d id="$eid" --data-urlencode "file_png=$(printf '<?php echo 1;' | base64)")
+case "$body" in *"not valid"*) pass "a file that is not really a PNG is refused" ;; *) fail "PNG check: ${body:0:160}" ;; esac
+body=$(wpost -d action=epaper_store -d id="../include" --data-urlencode "file_png=$PNG")
+case "$body" in *error*) pass "a crafted layout id cannot choose the file path" ;; *) fail "id validation: ${body:0:120}" ;; esac
+
+body=$(wpost -d action=epaper_delete -d id="$eid")
+case "$body" in *success*) [ ! -e "$TDIR/app/user_scripts/epaper/$eid.png" ] && pass "deleting a layout removes its images" || fail "images left behind" ;;
+                *) fail "epaper_delete: ${body:0:120}" ;; esac
+
 # ── Recovery updater ──────────────────────────────────────────────────────────
 # update.php can run git reset --hard, so it must sit behind the same rules as
 # everything else: no anonymous access, throttled key guessing, expiring sessions.

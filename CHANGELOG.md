@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Added — e-paper designer (System → E-Paper)
+Design what an e-paper display shows by dragging widgets onto it, and save the
+result as an image ready to push to the panel.
+
+- **Widgets:** text, clock/date (custom format), data values — CPU temperature,
+  CPU/memory/disk usage, load, uptime, or any dashboard widget (so script, JSON
+  URL and JSON file data all work) — boxes (filled or outlined, rounded),
+  lines and images.
+- **Displays:** presets for common Waveshare sizes (1.54" to 7.5") or any size
+  up to 2000 × 2000; black/white, black/white/red, black/white/yellow and
+  7-colour ACeP panels.
+- **What you see is what is saved:** the preview is rendered at the panel's
+  native resolution and every pixel mapped to the panel's colours, so text stays
+  crisp and photos are dithered (per image).
+- **Output:** *Save image on the Pi* writes `user_scripts/epaper/<id>.png`, plus a
+  1-bit BMP for black/white panels or separate black and colour-layer BMPs for
+  3-colour panels — the formats Waveshare drivers load — optionally rotated for
+  panels that expect portrait data. *Download* gives the same files. The new
+  `epaper-push.py` example sends a saved image to a Waveshare panel; pair it
+  with cron for scheduled refreshes.
+- Drag from the palette, move and resize with mouse, touch or pen; snap to grid,
+  arrow keys nudge, Delete removes. Layouts are kept in
+  `user_scripts/.epaper.json` and included in backups. Translated (de, uk, es, fr).
 ## [2.10.2] — 2026-12-12
 
 ### Fixed — accessibility

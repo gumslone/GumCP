@@ -22,6 +22,7 @@ function gumcp_backup_allowed(string $rel): bool {
         'buttons/buttons.json',
         'user_scripts/.pins.json',
         'user_scripts/.widgets.json',
+        'user_scripts/.epaper.json',
     ], true)) {
         return true;
     }
@@ -39,7 +40,7 @@ function gumcp_backup_collect(): array {
     $root  = __DIR__;
     $candidates = ['include/config.php', 'include/menu_order.json',
                    'buttons/buttons.json', 'user_scripts/.pins.json',
-                   'user_scripts/.widgets.json'];
+                   'user_scripts/.widgets.json', 'user_scripts/.epaper.json'];
     foreach (glob($root . '/user_scripts/*') ?: [] as $p) {
         $candidates[] = 'user_scripts/' . basename($p);
     }

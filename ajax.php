@@ -101,6 +101,7 @@ $action = trim((string)($_POST['action'] ?? ''));
 $_module_of_action = [
     'script_' => 'scripts', 'docker_' => 'docker', 'cron_' => 'cron',
     'pkg_'    => 'packages', 'rpi_'   => 'rpi',    'log_view' => 'logs',
+    'epaper_' => 'epaper',
 ];
 foreach ($_module_of_action as $_prefix => $_mod) {
     if (strpos($action, $_prefix) === 0
@@ -913,6 +914,75 @@ switch ($action) {
             break;
         }
         $out = ok($on ? 'Pinned to the dashboard' : 'Unpinned', ['pins' => gumcp_script_pins()]);
+        break;
+
+    // ── E-paper layouts ───────────────────────────────────────────────────────
+    case 'epaper_list':
+        require_once(__DIR__ . '/include/epaper.php');
+        $layouts = gumcp_epaper_layouts();
+        foreach ($layouts as $i => $l) $layouts[$i]['outputs'] = gumcp_epaper_outputs($l['id']);
+        $out = ok('ok', ['layouts' => $layouts, 'dir' => gumcp_epaper_dir()]);
+        break;
+
+    case 'epaper_save':
+        require_once(__DIR__ . '/include/epaper.php');
+        $l = gumcp_epaper_normalize($_POST);
+        if (!is_array($l)) { $out = err($l); break; }
+        $list = gumcp_epaper_layouts();
+        $found = false;
+        foreach ($list as $i => $old) {
+            if (($old['id'] ?? '') === $l['id']) { $list[$i] = $l; $found = true; }
+        }
+        if (!$found) {
+            if (count($list) >= GUMCP_EPAPER_MAX_LAYOUTS) { $out = err('At most ' . GUMCP_EPAPER_MAX_LAYOUTS . ' layouts'); break; }
+            $list[] = $l;
+        }
+        if (!gumcp_epaper_save_layouts($list)) { $out = err('Could not save — is user_scripts/ writable by the web server?'); break; }
+        $out = ok('Layout saved', ['layout' => $l]);
+        break;
+
+    case 'epaper_delete':
+        require_once(__DIR__ . '/include/epaper.php');
+        $id = (string)($_POST['id'] ?? '');
+        if (!gumcp_epaper_id_valid($id)) { $out = err('Invalid layout'); break; }
+        $list = array_values(array_filter(gumcp_epaper_layouts(), function ($l) use ($id) { return ($l['id'] ?? '') !== $id; }));
+        if (!gumcp_epaper_save_layouts($list)) { $out = err('Could not save'); break; }
+        foreach (array_keys(gumcp_epaper_outputs($id)) as $f) @unlink(gumcp_epaper_dir() . '/' . $f);
+        $out = ok('Layout deleted');
+        break;
+
+    // The browser renders the image in the display's colours; this stores the
+    // result where a push script on the Pi can read it. Old outputs for the
+    // layout are replaced, so a 3-colour layout switched to black/white does
+    // not leave a stale colour layer behind.
+    case 'epaper_store':
+        require_once(__DIR__ . '/include/epaper.php');
+        $id = (string)($_POST['id'] ?? '');
+        $known = false;
+        foreach (gumcp_epaper_layouts() as $l) if (($l['id'] ?? '') === $id) $known = true;
+        if (!gumcp_epaper_id_valid($id) || !$known) { $out = err('Save the layout first'); break; }
+        $files = ['.png' => 'png', '.bmp' => 'bmp', '-black.bmp' => 'bmp', '-color.bmp' => 'bmp'];
+        $write = [];
+        foreach ($files as $suffix => $kind) {
+            $key = 'file' . str_replace(['.', '-'], ['_', '_'], $suffix);
+            if (!isset($_POST[$key]) || $_POST[$key] === '') continue;
+            $bin = gumcp_epaper_decode((string)$_POST[$key], $kind);
+            if ($bin === null) { $out = err('The rendered ' . $suffix . ' file is not valid'); break 2; }
+            $write[$id . $suffix] = $bin;
+        }
+        if (!isset($write[$id . '.png'])) { $out = err('No image was sent'); break; }
+        $dir = gumcp_epaper_dir();
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true)) { $out = err('Could not create ' . $dir); break; }
+        foreach (array_keys(gumcp_epaper_outputs($id)) as $f) @unlink($dir . '/' . $f);
+        foreach ($write as $name => $bin) {
+            $p = $dir . '/' . $name;
+            if (is_link($p) || @file_put_contents($p, $bin, LOCK_EX) === false) {
+                $out = err('Could not write ' . $p);
+                break 2;
+            }
+            @chmod($p, 0644);   // a push script runs as the SSH user and must read it
+        }
+        $out = ok('Image saved', ['outputs' => gumcp_epaper_outputs($id), 'dir' => $dir]);
         break;
 
     // ── Dashboard widgets ─────────────────────────────────────────────────────
